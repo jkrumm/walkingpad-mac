@@ -17,14 +17,24 @@ import (
 // --- fakeManager -----------------------------------------------------------
 
 type fakeManager struct {
-	mu  sync.Mutex
-	cur *session.CurrentSessionView
+	mu    sync.Mutex
+	cur   *session.CurrentSessionView
+	calls int
 }
 
 func (f *fakeManager) CurrentSession() *session.CurrentSessionView {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls++
 	return f.cur
+}
+
+// callCount reports how many ticks have read the manager: the signal that the
+// worker's loop has run, so tests need not sleep for it.
+func (f *fakeManager) callCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
 }
 
 func (f *fakeManager) set(v *session.CurrentSessionView) {
@@ -212,11 +222,10 @@ func TestLive_Run_StopsOnContextCancel(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- w.Run(ctx) }()
 
-	// Let it push a few times.
-	time.Sleep(80 * time.Millisecond)
-	beforeCancel := rec.count()
-	if beforeCancel < 1 {
-		t.Fatalf("expected at least 1 push before cancel, got %d", beforeCancel)
+	// Wait for the first push instead of sleeping a fixed time.
+	if !waitFor(2*time.Second, func() bool { return rec.count() >= 1 }) {
+		cancel()
+		t.Fatalf("expected at least 1 push before cancel, got %d", rec.count())
 	}
 
 	cancel()
@@ -256,7 +265,11 @@ func TestLive_Run_NoTombstoneWhenIdleAtShutdown(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- w.Run(ctx) }()
 
-	time.Sleep(50 * time.Millisecond)
+	// Wait for two ticks so the idle branch runs before shutdown.
+	if !waitFor(2*time.Second, func() bool { return mgr.callCount() >= 2 }) {
+		cancel()
+		t.Fatal("worker did not tick within 2s")
+	}
 	cancel()
 	if err := <-done; err != nil {
 		t.Fatalf("Run returned %v after cancel, want nil", err)

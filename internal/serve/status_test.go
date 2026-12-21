@@ -70,23 +70,19 @@ func TestStatusProvider_AdapterState(t *testing.T) {
 }
 
 func TestStatusProvider_ConcurrentReadersAndWriter(t *testing.T) {
-	// Race-detector smoke test: one observer + many readers in parallel.
+	// Race-detector smoke test: one observer + many readers in parallel. Each
+	// goroutine runs a fixed number of operations, so the test runs as long as
+	// its work and never depends on the clock.
+	const ops = 5000
 	sp := newStatusProvider("WalkingPad")
 	sp.markConnected("a")
 
 	var wg sync.WaitGroup
-	stop := make(chan struct{})
-
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		for {
-			select {
-			case <-stop:
-				return
-			default:
-				sp.observe(ble.Status{State: ble.BeltActive, SpeedKmh: 3}, time.Now())
-			}
+		for i := 0; i < ops; i++ {
+			sp.observe(ble.Status{State: ble.BeltActive, SpeedKmh: 3}, time.Now())
 		}
 	}()
 
@@ -94,19 +90,12 @@ func TestStatusProvider_ConcurrentReadersAndWriter(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for {
-				select {
-				case <-stop:
-					return
-				default:
-					_, _, _ = sp.LastFrame()
-					_ = sp.DeviceInfo()
-				}
+			for j := 0; j < ops; j++ {
+				_, _, _ = sp.LastFrame()
+				_ = sp.DeviceInfo()
 			}
 		}()
 	}
 
-	time.Sleep(50 * time.Millisecond)
-	close(stop)
 	wg.Wait()
 }
