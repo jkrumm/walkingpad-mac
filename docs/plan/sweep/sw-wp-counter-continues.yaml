@@ -1,0 +1,19 @@
+title: "A long Bluetooth loss in a running walk counts no distance twice"
+kind: bug
+prio: 20
+after: [sw-wp-session-loss]
+seat: {tier: opus, effort: medium, why: "Seat: opus because it decides from counters and clocks whether two sessions are one walk"}
+facts:
+  why: |-
+    The pad counts from the start of the run. When the link is lost for over 30 minutes, the first session closes and the next one books the whole counter again. The day, the History of the app and the upstream service then hold the first part twice.
+  what: |-
+    Read at 8d9d19d by the sweep of 2026-12-24 on a walk along the whole path and checked in the code by a second reader; not reproduced on a device. Open each line again.
+    internal/session/manager.go:335-345 closes after 15 minutes without frames, :379-393 opens a new session with empty baselines, :499-523 takes the first counter value as walked in it. Status.Time is decoded in internal/ble/frames.go and unused by the manager.
+  change: |-
+    When the first frame of a new or reopened session carries a counter that continues the last stored running sample (distance, steps and device time at or above it, and the device time grew by about the gap), that sample is the baseline and the walked time comes from the device counter. When none fits, distance and time both come from the frame.
+  acceptance: |-
+    Tests with a fake clock: 90 minutes with a loss of 40 minutes and one of 20 minutes give the distance and time of the pad once, over all sessions; a counter that was reset gives today's result; a host that starts in the middle of a walk books distance and time together. make check-fast passes.
+  decided: |-
+    Two sessions stay two sessions; only their sums are right: the sweep's.
+  not: |-
+    gap_minutes, the reopening window and old rows stay. No repair of past sessions.

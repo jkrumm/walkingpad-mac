@@ -13,7 +13,7 @@ facts:
     1. Delete Reconcile: reconcile.go, reconcile_test.go, its block in serve.go, Store.AllSessionUUIDs, AllSessionUUIDs and WriteTombstone in storeAPI with their fakes, TestPipeline_StitchOrphansReconciledAndDeleted with the list handler of the fake Argo, and the clause in README.md:178.
     2. Delete handleUpsert and its switch case. Keep the live test; at most rename it to say every tick pushes and fix its comment.
   acceptance: |-
-    A new test starts the sync worker with an empty store against a fake Argo that holds sessions: no DELETE is sent. The tombstone tests of the drop sweep stay green. git grep Reconcile finds nothing. make check-fast passes.
+    A new test starts the sync worker with an empty store against a fake Argo that holds sessions: no DELETE is sent. The tombstone tests of the drop sweep stay green. git grep -i reconcil -- internal cmd README.md finds nothing. make check-fast passes.
   decided: |-
     Deletion, not a guard for an empty database, because an older restored copy would pass such a guard. Repair after a manual Argo restore goes with it: the sweep's.
   not: |-

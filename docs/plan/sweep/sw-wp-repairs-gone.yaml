@@ -1,7 +1,7 @@
 title: "Two finished database repairs no longer ship"
 kind: chore
 prio: 0
-after: [sw-wp-session-loss, sw-wp-ble-faults]
+after: [sw-wp-counter-continues, sw-wp-ble-faults]
 facts:
   why: |-
     Two one-time repairs of rows from May 2026 still run a lookup at every start. Both markers are in the live database. They are 850 lines with their tests.
@@ -15,4 +15,4 @@ facts:
   decided: |-
     A database that never saw the repairs keeps its old rows as they are; the only known one has both markers: the sweep's.
   not: |-
-    No migration is removed or renumbered. session.ResurrectionWindow, writeTombstone and resurrectWindow in serve.go stay.
+    No migration is removed or renumbered. session.ResurrectionWindow, writeTombstone, resurrectWindow in serve.go and the daemon_meta functions that sw-wp-session-loss uses stay.

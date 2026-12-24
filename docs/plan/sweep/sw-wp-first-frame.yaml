@@ -1,0 +1,19 @@
+title: "No start is sent to a belt whose state has not arrived yet"
+kind: bug
+prio: 22
+after: [sw-wp-stop-wins]
+seat: {tier: opus, effort: medium, why: "Seat: opus because the command moves a motor and depends on the age of a frame"}
+facts:
+  why: |-
+    After a connect the host reports "connected" with the frame of the last connection, or with an empty one that reads as stopped. A start or speed command in that moment goes to a belt that may be running, and a second start frame halts it under the walker.
+  what: |-
+    Read at 8d9d19d by the sweep of 2026-12-24 on a walk along the whole path and checked in the code by a second reader; not reproduced on a device. Open each line again.
+    internal/ble/link.go:175-189 reports the connection before the first status is asked for (:242-250); internal/serve/status.go:43-56 sets connected and keeps the old frame; internal/serve/controller.go:114-126 and :154-157 trust it; internal/api/handlers.go:97-113; scripts/deploy-guard.sh:46-58 reads the same answer.
+  change: |-
+    Connecting marks that no frame of this connection has arrived. Until observe clears the mark the state is unknown and a command that may send a start answers 503. Stop always goes through.
+  acceptance: |-
+    With a fake link: connect, no frame, start and speed send no byte and answer 503, stop is sent; after one frame both work as today. The Swift client reads the unknown state from a fixture without an error. go test -race is green in make check-fast.
+  decided: |-
+    A short refusal is better than a start on a guess: the sweep's.
+  not: |-
+    The last frame stays visible after a disconnect. No command to the live pad, also not as a proof.

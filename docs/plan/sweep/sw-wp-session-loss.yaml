@@ -12,9 +12,9 @@ facts:
     2. A session resurrected during its upload stays marked synced, so Argo keeps stale totals (store.go:191-211, store.go:261-271, store.go:376-389).
     3. a BLE outage while the belt is running counts as active walking time (manager.go:265-274, manager.go:318-327, manager.go:119-127).
   change: |-
-    1. At resurrect record the old ended_at in daemon_meta by uuid; on seed, apply samples newer than it through applyRunningTick, mirroring the non-running branch of replayLocked; add a restart-after-resurrect test. No schema migration.
+    1. At resurrect record the old ended_at in daemon_meta by uuid, before the row is reopened or in the same transaction. Move metaSet out of backfill.go into its own file with a new read of the value, because sw-wp-repairs-gone deletes backfill.go; on seed, take the counter baseline and lastRunningTs from the last running sample at or before that end, not from the newest one, then apply the samples newer than it through applyRunningTick, mirroring the non-running branch of replayLocked. Compare times in Go, not as text in SQL (store.go:570-572). Without a recorded end seed as today; add a restart-after-resurrect test. No schema migration.
     2. Add synced_at = NULL to CloseSession UPDATE, plus a store test: close, reopen, mark synced, close, expect it in UnsyncedSessions. A reopen and re-close both inside one in-flight upload would still slip through; negligible.
-    3. On a gap far above the frame spacing, close the window at lastRunningTs, unless the device counters show the belt kept running (no reset, distance advanced); apply in Ingest and replay.
+    3. On a gap above runningGapMaxSeconds (15 s) between two frames, close the window at lastRunningTs, unless the device counters show the belt kept running (no reset, distance advanced); apply in Ingest and replay.
   acceptance: |-
     Tests: close, reopen, walk, restart, close gives the full totals; close, reopen, mark synced, close puts the row back into UnsyncedSessions; a stop during an outage shorter than the gap does not count the outage, and a belt that kept running through it does. make check-fast passes.
   decided: |-

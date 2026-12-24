@@ -1,0 +1,19 @@
+title: "One failed Keychain read no longer leaves the app without its token"
+kind: bug
+prio: 12
+lane: apple
+after: [sw-wp-app-states]
+facts:
+  why: |-
+    The app reads the token once at launch. If the Keychain refuses at that moment, it asks the host without a token until it is relaunched and says that the host refused the token.
+  what: |-
+    Read at 8d9d19d by the sweep of 2026-12-24 on a walk along the whole path and checked in the code by a second reader; not reproduced on a device. Open each line again.
+    apple/WalkingPad/SettingsModel.swift:40-56 (one read, constant tokenUnreadable), :62-66 (the empty token goes to the client), :69-90 (connect keeps the stored token and connects without it); PadKit/PadPhase.swift:37-40 and :82.
+  change: |-
+    connect() and a refused request read the token again while it is unreadable. Until then the app does not ask the host and shows the message it already has for a token that could not be read. The rule sits in PadKit with a token store that fails once.
+  acceptance: |-
+    Tests: the first read fails, the second works, the next request carries the token; a token the user deletes is still deleted. make check-fast passes, CI builds the app.
+  decided: |-
+    The existing message is used, no new text: the sweep's.
+  not: |-
+    An unreadable token is never deleted. No polling of the Keychain.

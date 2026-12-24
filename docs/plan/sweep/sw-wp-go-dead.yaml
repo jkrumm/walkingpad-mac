@@ -1,7 +1,7 @@
 title: "Go code without a caller, repeated tests and references to a deleted document go"
 kind: chore
 prio: 0
-after: [sw-wp-repairs-gone, sw-wp-api-edges, sw-wp-scripts]
+after: [sw-wp-sync-off-seen, sw-wp-first-frame]
 facts:
   why: |-
     About 400 lines that only their own tests use, tests that repeat the listener matrix and the golden files, and 40 comments that point to a PRD.md which no longer exists.
@@ -21,15 +21,15 @@ facts:
     1. Delete NopController, NopStatus and methods; reword the ErrControllerUnavailable comment (BLE link down).
     2. Delete TestHealth_AlwaysOpen, the three TestAuth_* tests, TestStatus_DisconnectedShape, TestSyncArgo_Counts and rawDo. TestListenerAuth and the golden files health, status-disconnected and sync hold the same assertions and stay, as do TestRemote_RejectedRequestNeverReachesController, TestStatus_ReportsAdapterError* and TestSyncArgo_DisabledIs503.
     3. Export one ble.Pick(ctx, timeout) used by defaultDialer and runConnect, with a sentinel error for nothing found so main.go can add its "scan --all" hint.
-    4. Delete EncodeLastRecord with typeRecord, the PrefKey constants except PrefStartSpeed, Link.BoundAddress with boundAddr, containsString (use slices.Contains) and fakeClient.onErr. TestScanPickedAddressBoundCorrectly keeps its assertion on an address the fake dialer records. EncodeSetPref, EncodeBeep and Link.Connected stay.
+    4. Delete EncodeLastRecord with typeRecord, the PrefKey constants except PrefStartSpeed (TestEncodeSetPref keeps all its cases with literal keys, PrefKey(1), (3) and (9)), Link.BoundAddress with boundAddr, containsString (use slices.Contains) and fakeClient.onErr. TestScanPickedAddressBoundCorrectly keeps its assertion on an address the fake dialer records. EncodeSetPref, EncodeBeep and Link.Connected stay.
     5. Delete PortInUse with its imports and correct the comment of HasOpenSession, which only tests call.
     6. Test only: delete the vacuous test (about 38 lines), since the glitch test already guards the clamp. Optionally add one line to the glitch test comment saying it covers the close-time clamp. Do not change closeLocked.
     7. Delete ForceClose and its test, drop it from the package comment, reword the test comment at manager_test.go:663 and 694. Move the ended_at == lastRunningTs assertion into TestManager_TickClosesIdleSession.
-    8. Delete GCTombstones, its test and the comment at tombstones.go:14-15, the :memory: branch and the doc line store.go:30-31, Tombstone.DeletedAt and SyncedAt with their parsing (also fix the DeletedAt literals in worker_test.go:73 and 167), and Session.CreatedAt and UpdatedAt with their two sessionSelect columns. Move HasTombstone into a _test.go file of package store. Keep the DB columns and ORDER BY deleted_at; no migration.
-    9. Point sections 4, 6, 7 and 8 to docs/protocol.md, which kept the numbers. Remove the references to 1, 11, 12 and 17.2 and the notes about build steps, milestones and the POC. Comments only.
+    8. Delete Store.WriteTombstone (its tests call writeTombstone with s.db), GCTombstones, its test and the comment at tombstones.go:14-15, the :memory: branch and the doc line store.go:30-31, Tombstone.DeletedAt and SyncedAt with their parsing (also fix the DeletedAt literals in worker_test.go:73 and 167), and Session.CreatedAt and UpdatedAt with their two sessionSelect columns. Move HasTombstone into a _test.go file of package store. Keep the DB columns and ORDER BY deleted_at; no migration.
+    9. Point sections 4, 6, 7 and 8 to docs/protocol.md, which kept the numbers. Remove the references to 1, 11, 12 and 17.2 and the notes about build steps, milestones and the POC. Comments only, also in AGENTS.md:124, scripts/build-app-bundle.sh:9 and scripts/install-launch-agent.sh:55 and 89.
     10. Correct the comment of SyncNow and docs/protocol.md:224: any failed item makes the call fail. Status codes and answers stay.
   acceptance: |-
-    git grep -n "PRD" finds only history. No named symbol is left. The assertions named as "keep" or "move" in the change exist. make check-fast passes.
+    git grep -n "PRD" -- ':!docs/plan' finds only docs/protocol.md:3 and internal/store/migrations/0001_init.sql:1. No named symbol is left. The assertions named as "keep" or "move" in the change exist. make check-fast passes.
   decided: |-
     Deleted, because internal/ cannot be imported from outside: the sweep's.
   not: |-

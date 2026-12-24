@@ -1,0 +1,18 @@
+title: "A host that runs without its upstream sync says so"
+kind: bug
+prio: 12
+after: [sw-wp-repairs-gone, sw-wp-api-edges, sw-wp-scripts]
+facts:
+  why: |-
+    When the token cannot be read at the start, the daemon runs without the sync until the next restart, which can be weeks away. Health, status and make verify say nothing. The walks are late, not lost.
+  what: |-
+    Read at 8d9d19d by the sweep of 2026-12-24 on a walk along the whole path and checked in the code by a second reader; not reproduced on a device. Open each line again.
+    scripts/install-launch-agent.sh:97 starts the daemon anyway; internal/serve/serve.go:167-184 builds no worker and logs sync.disabled; internal/api/handlers.go:19-21 answers ok.
+  change: |-
+    GET /health carries a sync part: on or off, the last success and the number of waiting sessions. make verify prints a warning when it is off.
+  acceptance: |-
+    A test for both states and a new golden file through make contracts. The answer keeps ok: true without a sync, and an old client still reads it. make -n verify names the check. make check-fast passes.
+  decided: |-
+    Running without a sync stays allowed; only the silence ends: the sweep's.
+  not: |-
+    No retry of the token inside the daemon, no change of the exit code of make verify.
