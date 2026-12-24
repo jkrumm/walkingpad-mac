@@ -1,0 +1,20 @@
+title: "The API answers a database fault as 500 and a large page as 500 rows"
+kind: bug
+prio: 8
+after: [sw-wp-session-loss, dotfiles-private:sw-sec-belt-origin]
+facts:
+  why: |-
+    GET /summary calls every database fault a bad request and prints it. GET /sessions with a limit above 500 silently returns 50 rows, which a client reads as the end of the list.
+  what: |-
+    Read at 8d9d19d by the sweep of 2026-12-24, each point judged by a second reader. Open each line again and leave out what no longer holds.
+    1. GET /summary answers 400 for database errors (handlers.go:226-229, store.go:516-544).
+    2. GET /sessions?limit above 500 silently returns 50 (handlers.go:158-167, store.go:301-303).
+  change: |-
+    1. Validate the period in the handler (400), 500 for store errors.
+    2. Clamp to 500 when limit > 500; keep 50 for <= 0.
+  acceptance: |-
+    Tests: an unknown period answers 400, a failing store 500 without the raw text; limit=1000 returns up to 500 rows, limit=0 returns 50. make check-fast passes.
+  decided: |-
+    500 stays the ceiling of a page: the sweep's.
+  not: |-
+    UnsyncedSessions keeps its own fallback. No change of a response shape.

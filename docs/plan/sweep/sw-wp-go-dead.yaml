@@ -1,0 +1,36 @@
+title: "Go code without a caller, repeated tests and references to a deleted document go"
+kind: chore
+prio: 0
+after: [sw-wp-repairs-gone, sw-wp-api-edges, sw-wp-scripts]
+facts:
+  why: |-
+    About 400 lines that only their own tests use, tests that repeat the listener matrix and the golden files, and 40 comments that point to a PRD.md which no longer exists.
+  what: |-
+    Read at 8d9d19d by the sweep of 2026-12-24, each point judged by a second reader. Open each line again and leave out what no longer holds.
+    1. NopController and NopStatus have no callers (ports.go:49-78, server.go:26-28).
+    2. server_test cases already covered by TestListenerAuth and the golden contract (server_test.go:179-193, server_test.go:197-238, server_test.go:324-340).
+    3. connect command repeats the dialer scan-and-pick (main.go:390-410, link.go:293-310).
+    4. unused protocol and Link surface (LastRecord encoder, seven pref keys, BoundAddress) (frames.go:241-250, frames.go:135-144, frames.go:24).
+    5. dead export PortInUse and stale ForceClose comment (serve.go:362-375, manager.go:347-348, manager.go:137-138).
+    6. Max-speed clamp test never closes the session and cannot fail (manager_test.go:858-895, manager.go:266, manager.go:464-478).
+    7. Manager.ForceClose has only a test caller and its comment says shutdown uses it (manager.go:347-360, manager.go:25-28, manager_test.go:249-274).
+    8. Dead store code: GCTombstones, test-only HasTombstone, unread tombstone and session time fields, unused :memory: branch (tombstones.go:11-20, tombstones.go:60-95, tombstones.go:117-147).
+    9. Comments point to a deleted PRD.md and unfinished build steps (main.go:8, ports.go:10-51, handlers.go:55).
+    10. SyncNow doc says partial failures are not errors; any failure returns an error and 500 (worker.go:125-131, handlers.go:296-305).
+  change: |-
+    1. Delete NopController, NopStatus and methods; reword the ErrControllerUnavailable comment (BLE link down).
+    2. Delete TestHealth_AlwaysOpen, the three TestAuth_* tests, TestStatus_DisconnectedShape, TestSyncArgo_Counts and rawDo. TestListenerAuth and the golden files health, status-disconnected and sync hold the same assertions and stay, as do TestRemote_RejectedRequestNeverReachesController, TestStatus_ReportsAdapterError* and TestSyncArgo_DisabledIs503.
+    3. Export one ble.Pick(ctx, timeout) used by defaultDialer and runConnect, with a sentinel error for nothing found so main.go can add its "scan --all" hint.
+    4. Delete EncodeLastRecord with typeRecord, the PrefKey constants except PrefStartSpeed, Link.BoundAddress with boundAddr, containsString (use slices.Contains) and fakeClient.onErr. TestScanPickedAddressBoundCorrectly keeps its assertion on an address the fake dialer records. EncodeSetPref, EncodeBeep and Link.Connected stay.
+    5. Delete PortInUse with its imports and correct the comment of HasOpenSession, which only tests call.
+    6. Test only: delete the vacuous test (about 38 lines), since the glitch test already guards the clamp. Optionally add one line to the glitch test comment saying it covers the close-time clamp. Do not change closeLocked.
+    7. Delete ForceClose and its test, drop it from the package comment, reword the test comment at manager_test.go:663 and 694. Move the ended_at == lastRunningTs assertion into TestManager_TickClosesIdleSession.
+    8. Delete GCTombstones, its test and the comment at tombstones.go:14-15, the :memory: branch and the doc line store.go:30-31, Tombstone.DeletedAt and SyncedAt with their parsing (also fix the DeletedAt literals in worker_test.go:73 and 167), and Session.CreatedAt and UpdatedAt with their two sessionSelect columns. Move HasTombstone into a _test.go file of package store. Keep the DB columns and ORDER BY deleted_at; no migration.
+    9. Point sections 4, 6, 7 and 8 to docs/protocol.md, which kept the numbers. Remove the references to 1, 11, 12 and 17.2 and the notes about build steps, milestones and the POC. Comments only.
+    10. Correct the comment of SyncNow and docs/protocol.md:224: any failed item makes the call fail. Status codes and answers stay.
+  acceptance: |-
+    git grep -n "PRD" finds only history. No named symbol is left. The assertions named as "keep" or "move" in the change exist. make check-fast passes.
+  decided: |-
+    Deleted, because internal/ cannot be imported from outside: the sweep's.
+  not: |-
+    walkingpad connect stays: it is a hardware tool. Applied SQL files are not edited. Session.SyncedAt and ErrControllerUnavailable stay.

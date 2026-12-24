@@ -1,0 +1,23 @@
+title: "A restart or an upload in the middle of a reopened walk loses no distance"
+kind: bug
+prio: 20
+after: [sw-wp-reconcile]
+seat: {tier: opus, effort: medium, why: "Seat: opus because the totals follow from counters, restarts and pauses at once"}
+facts:
+  why: |-
+    A walk that is reopened after a short break keeps the totals of its first close. A restart before the next close counts from there and drops what was walked since. An upload that ends after the reopening marks the longer walk as sent, so Argo keeps the short one.
+  what: |-
+    Read at 8d9d19d by the sweep of 2026-12-24, each point judged by a second reader. Open each line again and leave out what no longer holds.
+    1. Restart after a resurrected session loses what was walked between resurrection and restart (manager.go:246-251, manager.go:583-625, store.go:261-279).
+    2. A session resurrected during its upload stays marked synced, so Argo keeps stale totals (store.go:191-211, store.go:261-271, store.go:376-389).
+    3. a BLE outage while the belt is running counts as active walking time (manager.go:265-274, manager.go:318-327, manager.go:119-127).
+  change: |-
+    1. At resurrect record the old ended_at in daemon_meta by uuid; on seed, apply samples newer than it through applyRunningTick, mirroring the non-running branch of replayLocked; add a restart-after-resurrect test. No schema migration.
+    2. Add synced_at = NULL to CloseSession UPDATE, plus a store test: close, reopen, mark synced, close, expect it in UnsyncedSessions. A reopen and re-close both inside one in-flight upload would still slip through; negligible.
+    3. On a gap far above the frame spacing, close the window at lastRunningTs, unless the device counters show the belt kept running (no reset, distance advanced); apply in Ingest and replay.
+  acceptance: |-
+    Tests: close, reopen, walk, restart, close gives the full totals; close, reopen, mark synced, close puts the row back into UnsyncedSessions; a stop during an outage shorter than the gap does not count the outage, and a belt that kept running through it does. make check-fast passes.
+  decided: |-
+    Old samples are never replayed over a closed session (commit f6a1723); only samples newer than the old end count: the sweep's.
+  not: |-
+    No schema migration, no change to gap_minutes or to the routes. Send no command to the live pad.

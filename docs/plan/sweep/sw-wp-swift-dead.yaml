@@ -1,0 +1,29 @@
+title: "Swift code that cannot run goes, and the snapshots draw the real views"
+kind: chore
+prio: 0
+lane: apple
+after: [sw-wp-app-states, sw-wp-go-dead]
+facts:
+  why: |-
+    The popover holds a speed chart that can never draw, because the host sends an empty list in every answer. A finished migration of default keys still runs. The menu bar snapshot draws a copy of the label, so a change to the label does not show there.
+  what: |-
+    Read at 8d9d19d by the sweep of 2026-12-24, each point judged by a second reader. Open each line again and leave out what no longer holds.
+    1. PadClient.health() and syncArgo() have no caller outside their tests (PadClient.swift:45, PadClient.swift:102, PadClientTests.swift:47).
+    2. Popover sparkline can never draw: the host always sends no samples (handlers.go:55-56, PopoverView.swift:81-85,142-171, SnapshotHost.swift:68,74).
+    3. Finished hotkey-default migration still ships (HotkeyMigration.swift, HotkeyMigrationTests.swift, Hotkeys.swift:31-48).
+    4. The menu bar snapshot re-implements MenuBarLabel instead of drawing it (SnapshotMenuBar.swift:40-46, MenuBarLabel.swift:10-18).
+    5. History day titles use a second clock and calendar beside the store's (HistoryView.swift:247-254, History.swift:151-153).
+    6. walkingpad-mac's snapshot harness is compiled by no CI job; the existing Debug build could compile it (Makefile:32-33, Makefile:75-78, Makefile:88-92).
+  change: |-
+    1. Delete both methods and syncArgoReturnsCounts, point noTokenSendsNoAuthorization at status() (with the status fixture). Keep the Health and SyncResult models (ContractTests.swift:12,14) and the Go routes.
+    2. Delete SpeedSparkline, its branch and fake samples; correct protocol.md:267. Keep the wire field.
+    3. Delete HotkeyMigration, its tests, HotkeyDefaults and the call; edit the apple/AGENTS.md bullet.
+    4. Split out an inner view taking store and values and returning Image plus Text; MenuBarLabel keeps SettingsModel and passes settings.menuBarValues from inside its body; MenuBarStrip embeds the inner view. Passing values from the App scene label closure would move the Observation read out of a View body, not verified to refresh.
+    5. Derive the title from daysAgo (0 Today, 1 Yesterday, otherwise the date, suffix from 2 up). Identical text in the app, whose store uses .current and Date().
+    6. Pass SNAPSHOT_HARNESS to the xcodebuild of check-apple only when CI is set, so CI compiles the five snapshot files. Correct the comment at Makefile:32-33. app-release never carries the flag.
+  acceptance: |-
+    git grep -E "HotkeyMigration|SpeedSparkline|syncArgo" finds nothing under apple/. A second default change needs its own migration, and apple/AGENTS.md says so. CI compiles the snapshot files. make check-fast passes.
+  decided: |-
+    The chart is deleted, not built: nobody has seen it, and a live list would be a new feature. The version value 3 was read on the MacBook: the sweep's.
+  not: |-
+    The field samples stays on the wire, and so does the chart of one session. Names and first values of the shortcuts stay.

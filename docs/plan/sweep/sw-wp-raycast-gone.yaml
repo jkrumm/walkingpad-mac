@@ -1,0 +1,18 @@
+title: "The Raycast extension and its Node steps are removed as planned"
+kind: chore
+prio: 12
+after: [sw-wp-reconcile, sw-wp-log]
+facts:
+  why: |-
+    docs/spec.md:42 and README.md:15 say the extension goes once the app has run for 30 days. The app has polled the host since 2026-11-20, and no command has come from the local listener in the kept logs. Until then every CI run and every fresh worktree installs Node packages and type-checks it.
+  what: |-
+    Read at 8d9d19d by the sweep of 2026-12-24, each point judged by a second reader. Open each line again and leave out what no longer holds.
+    1. Raycast deletion is due: drop raycast/ and its CI, Make and script steps (spec.md:42, README.md:15, ci.yml:32).
+  change: |-
+    1. Delete raycast/, scripts/raycast-dev.sh, the setup-node and npm ci steps in ci.yml, the node_modules rule and the tsc line in the Makefile, and the exclusions in .golangci.yml, .swiftlint.yml and .gitignore. make up runs make deploy only. Correct AGENTS.md, internal/AGENTS.md, README.md, the comment in project.yaml, docs/protocol.md:222 and mark the choice in docs/spec.md:42 as done.
+  acceptance: |-
+    git grep -i raycast finds only the history in docs/plan and the line in docs/spec.md. ci.yml has no Node step. make -n check-fast names no npm and no npx. make check-fast passes.
+  decided: |-
+    The removal is the recorded choice of docs/spec.md:42 and its date has passed; the commands of the personal launcher use the HTTP API and stay: the sweep's reading.
+  not: |-
+    The HTTP routes, contracts/fixtures and the KSWP_ variables stay. The copy installed in Raycast on a machine is removed by hand and named in the ship text.

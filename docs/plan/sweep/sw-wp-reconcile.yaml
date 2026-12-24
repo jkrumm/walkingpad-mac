@@ -1,0 +1,20 @@
+title: "A lost or older local database no longer deletes the walking history in Argo"
+kind: bug
+prio: 24
+seat: {tier: opus, effort: medium, why: "Seat: opus because it removes a data path and must keep the delete queue intact"}
+facts:
+  why: |-
+    At every start the daemon marks each Argo session that is missing in the local database for deletion, and the next flush deletes it for good. With a new, lost or restored database, or a second host with the token, the whole history in Argo goes. The four orphans it was written for are gone.
+  what: |-
+    Read at 8d9d19d by the sweep of 2026-12-24, each point judged by a second reader. Open each line again and leave out what no longer holds.
+    1. Startup Reconcile deletes Argo history when the local DB is new, lost or restored; remove the finished cleanup (reconcile.go:48-72, serve.go:247-259, worker.go:78-79).
+    2. Never-hit upsert handler in the pipeline fake (the live test is not redundant) (pipeline_test.go:184-185, pipeline_test.go:233-243).
+  change: |-
+    1. Delete Reconcile: reconcile.go, reconcile_test.go, its block in serve.go, Store.AllSessionUUIDs, AllSessionUUIDs and WriteTombstone in storeAPI with their fakes, TestPipeline_StitchOrphansReconciledAndDeleted with the list handler of the fake Argo, and the clause in README.md:178.
+    2. Delete handleUpsert and its switch case. Keep the live test; at most rename it to say every tick pushes and fix its comment.
+  acceptance: |-
+    A new test starts the sync worker with an empty store against a fake Argo that holds sessions: no DELETE is sent. The tombstone tests of the drop sweep stay green. git grep Reconcile finds nothing. make check-fast passes.
+  decided: |-
+    Deletion, not a guard for an empty database, because an older restored copy would pass such a guard. Repair after a manual Argo restore goes with it: the sweep's.
+  not: |-
+    Tombstones written in the same transaction as a local delete, their drain and the table stay. No live start against the real Argo as a proof.

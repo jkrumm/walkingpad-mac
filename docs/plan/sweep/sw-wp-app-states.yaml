@@ -1,0 +1,26 @@
+title: "The menu bar app shows the state that is true"
+kind: bug
+prio: 15
+lane: apple
+facts:
+  why: |-
+    The red Stop button turns into a grey Start button while a speed change is on its way. Settings can show a raw Swift error, a cancelled save as a fault, or an old login item state. Paging the History list during a reload can skip walks.
+  what: |-
+    Read at 8d9d19d by the sweep of 2026-12-24, each point judged by a second reader. Open each line again and leave out what no longer holds.
+    1. Stop button turns into a disabled Start button while a speed change is in flight (PopoverView.swift:187-211, PadStore.swift:151).
+    2. PadError.notConfigured has no text, so the UI shows a raw Swift error (PadPhase.swift:89-106, SettingsModel.swift:110-111, SessionDetailView.swift:60).
+    3. A superseded start-speed save still writes its result note (SettingsModel.swift:101-113).
+    4. Login item state is read only at launch (SettingsModel.swift:54, SettingsView.swift:55-70).
+    5. Load older walks during a reload leaves a gap in the History list (History.swift:158, History.swift:190, HistoryView.swift:211).
+  change: |-
+    1. Choose the Stop branch on phase (.starting or .active) and add .disabled(!store.canStop). Do not change PadStore.canStop.
+    2. Add 'case PadError.notConfigured' to describe() with a line pointing to Settings, plus one test.
+    3. After the await, on both paths, return if Task.isCancelled (or skip PadPhase.isCancellation in the catch and guard the success path). Keep the 800 ms debounce.
+    4. Add refreshLoginItem() assigning loginItems.state(), called when the Settings window appears and when the app becomes active (onAppear alone misses a window left open).
+    5. In loadMore(), add load == .loaded to the guard and add one test for a call made during a reload (needs a host fake that can hold the reload answer). Keep the uuid de-duplication and the generation check.
+  acceptance: |-
+    PadKit tests: the text for notConfigured, and loadMore during a reload that leaves no gap. The four view changes are named in the ship text with their lines; the app target has no tests. make check-fast passes, CI builds the app.
+  decided: |-
+    Logic that can be tested goes into PadKit: the sweep's.
+  not: |-
+    Stop stays disabled while a speed is on its way (apple/AGENTS.md). No new texts beyond the missing one, no layout change.

@@ -1,0 +1,22 @@
+title: "A failed Bluetooth connect no longer ends the daemon, and a lost command leaves a trace"
+kind: bug
+prio: 20
+after: [sw-wp-reconcile]
+facts:
+  why: |-
+    When CoreBluetooth reports a failed connect, the library returns an empty device without an error and the daemon panics on it. A start, stop or speed frame that could not be written vanishes without a log line. The link tests sleep about 6 s in every check.
+  what: |-
+    Read at 8d9d19d by the sweep of 2026-12-24, each point judged by a second reader. Open each line again and leave out what no longer holds.
+    1. a failed CoreBluetooth connect returns a zero Device and panics the daemon (client.go:250, client.go:255, client.go:286).
+    2. BLE write errors are discarded with an empty branch (client.go:370-374, client.go:269, serve.go:149).
+    3. ble link tests sleep through real reconnect backoff (link_test.go:149-179, link_test.go:181-217, client_test.go:83-120).
+  change: |-
+    1. After adapter.Connect succeeds, return an error if device.Address == (bluetooth.Address{}), so Link backs off and retries. Leave the dial and timeout behaviour alone.
+    2. Hand the write error to the onErr callback (nil-guarded), and reword both consumers so it is not reported as a decode error. No retries, no change to Write.
+    3. Add an unexported backoff func field on Link, defaulting to Backoff, set it to milliseconds in these four tests, and rewrite the comment. Keep the production schedule and backoff_test.go.
+  acceptance: |-
+    An empty device address returns an error and the link backs off. A write error reaches the error callback, is logged as a write error, and the write loop does not wait for the callback. The four link tests keep their assertions and take under 1 s together. make check-fast passes.
+  decided: |-
+    No wrapper is invented only to test the connect; the guard is one comparison: the sweep's.
+  not: |-
+    The dial timeout, the backoff steps in production and the frames stay. No retry of a command.

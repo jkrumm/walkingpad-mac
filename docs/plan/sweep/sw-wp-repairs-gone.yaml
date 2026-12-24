@@ -1,0 +1,18 @@
+title: "Two finished database repairs no longer ship"
+kind: chore
+prio: 0
+after: [sw-wp-session-loss, sw-wp-ble-faults]
+facts:
+  why: |-
+    Two one-time repairs of rows from May 2026 still run a lookup at every start. Both markers are in the live database. They are 850 lines with their tests.
+  what: |-
+    Read at 8d9d19d by the sweep of 2026-12-24, each point judged by a second reader. Open each line again and leave out what no longer holds.
+    1. Delete the finished one-shot backfill and stitch passes and their tests (backfill.go:1-194, stitch.go:1-195, backfill_test.go:1-202).
+  change: |-
+    1. Delete both files, both tests and the two serve.go blocks, keeping the resurrectWindow declaration (serve.go:92), which the drop sweep uses. Move seedClosed (stitch_test.go:9-29) into drop_short_test.go. Fix the comments that name the removed functions (manager.go:398-399 and 409-410).
+  acceptance: |-
+    git grep -E "BackfillDurations|StitchAdjacent" finds nothing. The drop sweep and tombstone tests stay green. make check-fast passes.
+  decided: |-
+    A database that never saw the repairs keeps its old rows as they are; the only known one has both markers: the sweep's.
+  not: |-
+    No migration is removed or renumbered. session.ResurrectionWindow, writeTombstone and resurrectWindow in serve.go stay.

@@ -1,0 +1,24 @@
+title: "Build scripts lose their unused branches, and the signing test draws the icon once"
+kind: chore
+prio: 5
+after: [sw-wp-raycast-gone]
+facts:
+  why: |-
+    The signing test builds the app icon up to five times per check. A second plist template is passed but ignored, and two scripts keep branches that no caller reaches.
+  what: |-
+    Read at 8d9d19d by the sweep of 2026-12-24, each point judged by a second reader. Open each line again and leave out what no longer holds.
+    1. test-build-app-bundle.sh regenerates the app icon on every bundle build (test-build-app-bundle.sh:31-32, test-build-app-bundle.sh:39-40, test-build-app-bundle.sh:55).
+    2. Old LaunchAgent plist template is ignored but still shipped and passed (com.jkrumm.walkingpad.plist.tmpl, install-launch-agent.sh:20-41, Makefile:11).
+    3. verify-signature.sh has a no-mode ad-hoc path that nothing calls (verify-signature.sh:2-3, verify-signature.sh:13-17, verify-signature.sh:31-35).
+    4. tools.sh has a .tar.xz extraction branch no pinned tool uses (tools.sh:40-43).
+  change: |-
+    1. Copy build-app-bundle.sh and Info.plist.tmpl into $TMP and run the copy for all calls but one; keep the first ad-hoc build on the real script so the icon step stays tested. Production script and signing assertions unchanged.
+    2. Delete the template, PLIST_TMPL and the two-argument branch; update the usage comment.
+    3. Require a mode: drop the empty case and the ad-hoc early exit, update the usage header and usage string. Keep the info= assignment at line 30 (the identifier check still reads it) and both mode checks.
+    4. Replace the case with the single unzip line. Keep the checksum check, the subshell trap and the pins.
+  acceptance: |-
+    scripts/test-build-app-bundle.sh runs the icon step exactly once and keeps every signing assertion. git grep "plist.tmpl" finds only Info.plist.tmpl. make check-fast passes; make -n deploy names the same steps.
+  decided: |-
+    A copy of the build script without the icon file serves the later cases, so the production script stays as it is: the sweep's.
+  not: |-
+    The signing block, the checksum check and the pinned versions stay. ntfy-mac keeps its own tools.sh.

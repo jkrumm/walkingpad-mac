@@ -1,0 +1,18 @@
+title: "Stop cancels a start or speed command that still waits for the belt"
+kind: bug
+prio: 20
+seat: {tier: opus, effort: medium, why: "Seat: opus because the command moves a motor and two requests race"}
+facts:
+  why: |-
+    Start and speed wait up to 15 s for the belt and then send the speed. A stop from a second client in that time is sent, but the waiting command still sends its speed afterwards.
+  what: |-
+    Read at 8d9d19d by the sweep of 2026-12-24, each point judged by a second reader. Open each line again and leave out what no longer holds.
+    1. Stop during the 3-2-1 ramp does not cancel the pending start, so the speed is still applied (controller.go:73-76, controller.go:96-151, handlers.go:116-122).
+  change: |-
+    1. The controller keeps a cancel for the pending startAtSpeed behind a mutex. Stop cancels it before it sends speed 0, so no speed frame follows a stop. The cancelled request answers with an error that says it was stopped.
+  acceptance: |-
+    With the fake sender: start, stop during the ramp, then ACTIVE: no speed frame after the stop frame. Start without a stop sends the same frames as today. go test -race is green in make check-fast.
+  decided: |-
+    Only the pending speed is cancelled. A second stop once the belt is active would change the frame sequence and needs a person at the pad: the sweep's.
+  not: |-
+    The start frame is never sent again to a running belt. No command to the live pad, also not as a proof.
