@@ -45,7 +45,7 @@ peaked the `walkingpad-mac-apple` slot step at ~2.9 GiB; capped, one run peaked 
 `swift test` takes the same cap (`--jobs $(SWIFT_JOBS)`, off in CI): uncapped, a cold build peaked `check-fast` at ~3.1 GiB;
 capped, a cold `check-fast` peaked at ~1.3 GiB.
 `project.yaml` `checks` names the tiers. Run `make check-apple` locally only when you changed
-`apple/project.yml` or app code: it takes the mini's one Apple lock, shared with iris and ntfy-mac.
+`apple/project.yml` or app code: it takes the mini's one Apple slot (the factory's apple class), shared with iris and ntfy-mac.
 `make fmt` fixes Go and Swift formatting; `make contracts` rewrites the API fixtures. lefthook
 (`brew install lefthook && lefthook install`) runs the Go checks and `swift format lint` on staged files.
 
@@ -116,7 +116,7 @@ apple/Packages/PadKit/                   # API models, HTTP client, PadStore (po
 
 ## Swift client (`apple/`)
 
-Before changing anything under `apple/`, Read `apple/AGENTS.md`: the client's rules (PadStore, the host API contract, the Apple lock, release and install) live there.
+Before changing anything under `apple/`, Read `apple/AGENTS.md`: the client's rules (PadStore, the host API contract, the Apple slot, release and install) live there.
 
 ## Coding conventions
 

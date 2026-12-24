@@ -35,7 +35,7 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
 - The app icon is `apple/branding/AppIcon.icns` split into `apple/WalkingPad/Assets.xcassets/AppIcon.appiconset`
   (`iconutil -c iconset`); never redraw the mark.
 - **Release and install:** `make app-release` signs (Developer ID), notarizes and staples the app, `make install-macbook`
-  pulls it onto the MacBook. `app-release` holds the Apple lock and notarization can queue for hours: read `docs/app-install.md` before
+  pulls it onto the MacBook. `app-release` holds the Apple slot and notarization can queue for hours: read `docs/app-install.md` before
   running either, and run `app-release` in the background with its exit code in a log.
 - `make snapshots` builds the app with `SNAPSHOT_HARNESS` (own derived data `apple/.dd-snap`) and draws
   the popover in every `PadPhase`, Settings and the History window (`history-*`), light and dark, offscreen

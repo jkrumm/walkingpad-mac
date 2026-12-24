@@ -8,7 +8,7 @@ How `make app-release`, `make verify-app` and `make install-macbook` work, and w
 timestamp, no entitlements, notarization and stapling, then `scripts/verify-signature.sh --release` (`make verify-app`).
 `NOTARIZE=0` signs only. Credentials come from `secrets-run read op://mini/apple-developer/<field>` through
 `scripts/apple-credentials.sh`; the team id is in no file and no log (`redact`). The xcodebuild and the notarization
-both run in `scripts/apple-slot.sh`, so a notarization holds the Apple lock for up to `NOTARY_TIMEOUT` (40m; a first
+both run in `scripts/apple-slot.sh`, so a notarization holds the Apple slot for up to `NOTARY_TIMEOUT` (40m; a first
 submission can queue for hours): run it in the background with its exit code in a log. On a timeout or an Invalid verdict
 the script prints the submission id; `RESUME_NOTARY_ID=<id> NOTARIZE=1 scripts/sign.sh <app>` continues without re-signing.
 `make install-macbook` pulls that bundle to `~/Applications/WalkingPad.app` on the MacBook through one ask-human dialog:

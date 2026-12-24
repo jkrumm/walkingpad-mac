@@ -68,7 +68,7 @@ make verify-app    # signature, Hardened Runtime, staple, Gatekeeper
 make install-macbook
 ```
 
-`make app-release` holds the Apple build lock. Notarization can queue for up to 40 minutes, so run it in the background and read its log. `make install-macbook` runs on the mini. After you approve a dialog, it copies the bundle to `~/Applications/WalkingPad.app` on the MacBook, checks the signature, writes the host URL and token into the app, and relaunches it. The full procedure and its failure modes are in [docs/app-install.md](docs/app-install.md).
+`make app-release` holds the Apple build slot. Notarization can queue for up to 40 minutes, so run it in the background and read its log. `make install-macbook` runs on the mini. After you approve a dialog, it copies the bundle to `~/Applications/WalkingPad.app` on the MacBook, checks the signature, writes the host URL and token into the app, and relaunches it. The full procedure and its failure modes are in [docs/app-install.md](docs/app-install.md).
 
 Without the dialog, copy the bundle yourself and enter the host URL and the token in Settings.
 
