@@ -31,7 +31,7 @@ WalkingPad.app (Swift) ──HTTPS──▶ tailnet door ──▶ Go host ─�
 - **Remote access.** The host gets a second listener on loopback that refuses every request without a bearer token. The mini's Caddy door terminates TLS on the tailnet and forwards to it. The existing listener keeps serving the health probe unchanged. Starting a belt is physical actuation, so nothing is public: tailnet ACL plus token.
 - **The app** is SwiftUI on macOS 26 under `apple/` (XcodeGen plus one local package, as Iris lays out its apps): a menu bar item with live speed, time and distance, a popover with start, stop and a speed stepper, global hotkeys, a history window with charts, settings.
 - **Statistics** come from the host's SQLite through the API, the rows Argo is synced from. The app needs no Argo. Argo stays the place where walking sits next to Garmin data.
-- **Factory.** `project.yaml` with `deploy.mode: make` for the host on the mini and lane `apple: 1`. Once Swift exists, a lead runs `make check-fast` and hosted macOS CI runs `make check`. Signing, the shared Xcode lock and the MacBook install script are copied from ntfy-mac.
+- **Factory.** `project.yaml` with `deploy.mode: make` for the host on the mini and lane `apple: 1`. Once Swift exists, a lead runs `make check-fast` and hosted macOS CI runs `make check`. Signing and the MacBook install script are copied from ntfy-mac; the Apple slot is the factory's apple class.
 
 ## Open choices
 
