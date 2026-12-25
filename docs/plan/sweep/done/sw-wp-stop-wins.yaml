@@ -1,7 +1,9 @@
 title: "Stop cancels a start or speed command that still waits for the belt"
 kind: bug
 prio: 20
-seat: {tier: opus, effort: medium, why: "Seat: opus because the command moves a motor and two requests race"}
+seat: { tier: opus, effort: medium, why: "Seat: opus because the command moves a motor and two requests race" }
+issue: 10816
+outcome: done
 facts:
   why: |-
     Start and speed wait up to 15 s for the belt and then send the speed. A stop from a second client in that time is sent, but the waiting command still sends its speed afterwards.
