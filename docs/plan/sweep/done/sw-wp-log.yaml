@@ -2,6 +2,8 @@ title: "The daemon log shows walks and faults, not 9,000 status polls a day"
 kind: chore
 prio: 10
 after: [dotfiles-private:sw-sec-belt-origin]
+issue: 10960
+outcome: done
 facts:
   why: |-
     95,043 of 95,334 lines in the current log are GET /status. Session and Bluetooth events rotate away within weeks. Every line is also written to a file in /tmp that nothing reads and nothing rotates (15 MB).
