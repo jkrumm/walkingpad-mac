@@ -1,6 +1,7 @@
 package ble
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -208,13 +209,17 @@ func matchesLocalName(name string) bool {
 type StatusHandler func(Status)
 
 // ErrorHandler is invoked on decode errors, from the BLE notification thread
-// (keep it short), and on failed writes (errors.Is ErrWrite), from a goroutine
-// of its own.
+// (keep it short), and on unwritten frames (errors.Is ErrWrite): a failed write
+// from a goroutine of its own, a frame dropped because the link ended from the
+// writer goroutine before Disconnect returns.
 type ErrorHandler func(error)
 
 // ErrWrite wraps a command frame that could not be written to the pad. The
 // frame is dropped, not retried.
 var ErrWrite = errors.New("ble: write failed")
+
+// errLinkEnded is the cause for a frame still unwritten when the writer ends.
+var errLinkEnded = errors.New("link ended")
 
 // Client is a connected WalkingPad. It owns the BLE device handle plus a
 // single goroutine that serialises writes and enforces MinWriteGap. There is
@@ -235,7 +240,7 @@ type Client struct {
 // rate-limited writer goroutine.
 //
 // onStatus is called for every successfully decoded frame; onErr (may be nil)
-// is called on decode failures and failed writes, see ErrorHandler. onStatus and
+// is called on decode failures and unwritten frames, see ErrorHandler. onStatus and
 // decode failures run on the BLE notification thread — do not block.
 //
 // The returned Client must be Disconnect()ed to release the BLE slot.
@@ -359,13 +364,15 @@ func (c *Client) Write(frame []byte) bool {
 
 // writeLoop drains writeCh, enforcing MinWriteGap between successive
 // write calls. A failed write goes to onErr (may be nil) without holding up the
-// next frame. Returns on ctx cancellation.
+// next frame. On ctx cancellation every command still unwritten goes to onErr
+// before it returns.
 func (c *Client) writeLoop(ctx context.Context, write func([]byte) (int, error), onErr ErrorHandler) {
 	defer c.wg.Done()
 	var last time.Time
 	for {
 		select {
 		case <-ctx.Done():
+			c.reportUnwritten(nil, onErr)
 			return
 		case frame := <-c.writeCh:
 			if elapsed := time.Since(last); elapsed < MinWriteGap {
@@ -374,16 +381,43 @@ func (c *Client) writeLoop(ctx context.Context, write func([]byte) (int, error),
 				select {
 				case <-ctx.Done():
 					t.Stop()
+					c.reportUnwritten(frame, onErr)
 					return
 				case <-t.C:
 				}
 			}
 			if _, err := write(frame); err != nil && onErr != nil {
-				go onErr(fmt.Errorf("%w: %w", ErrWrite, err))
+				go onErr(writeError(frame, err))
 			}
 			last = time.Now()
 		}
 	}
+}
+
+// reportUnwritten reports the frame in hand (may be nil) and every queued one
+// as not written. Callers already got a success for them. Status polls are
+// skipped; nothing is retried.
+func (c *Client) reportUnwritten(inHand []byte, onErr ErrorHandler) {
+	report := func(frame []byte) {
+		if onErr != nil && !bytes.Equal(frame, EncodeAskStats()) {
+			onErr(writeError(frame, errLinkEnded))
+		}
+	}
+	if inHand != nil {
+		report(inHand)
+	}
+	for {
+		select {
+		case frame := <-c.writeCh:
+			report(frame)
+		default:
+			return
+		}
+	}
+}
+
+func writeError(frame []byte, cause error) error {
+	return fmt.Errorf("%w: %s: %w", ErrWrite, frameName(frame), cause)
 }
 
 // Disconnect cancels the writer goroutine and releases the BLE connection.

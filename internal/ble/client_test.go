@@ -211,6 +211,41 @@ func TestWriteLoop_BlockedOnErrDoesNotHoldUpNextFrame(t *testing.T) {
 	}
 }
 
+func TestWriteLoop_LinkEndReportsUnsentCommands(t *testing.T) {
+	c := &Client{writeCh: make(chan []byte, 16)}
+	written := make(chan []byte, 16)
+	var mu sync.Mutex
+	var errs []error
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c.wg.Add(1)
+	go c.writeLoop(ctx, func(b []byte) (int, error) {
+		written <- b
+		return len(b), nil
+	}, func(err error) {
+		mu.Lock()
+		defer mu.Unlock()
+		errs = append(errs, err)
+	})
+
+	c.Write(EncodeStartBelt())
+	receive(t, written)
+	// Both land inside the gap that follows the first write.
+	c.Write(EncodeStopBelt())
+	c.Write(EncodeAskStats())
+	cancel()
+	c.wg.Wait()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(errs) != 1 {
+		t.Fatalf("errors = %v, want exactly one for the stop", errs)
+	}
+	if !errors.Is(errs[0], ErrWrite) || errs[0].Error() != "ble: write failed: stop: link ended" {
+		t.Errorf("err = %v", errs[0])
+	}
+}
+
 func TestWriteLoop_NilOnErr(t *testing.T) {
 	c, written := startWriteLoop(t, nil)
 	c.Write([]byte{1})

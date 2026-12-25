@@ -281,6 +281,24 @@ func EncodeSetMode(m Mode) ([]byte, error) {
 	}
 }
 
+// frameName names a command frame for a log line: the common ones in words,
+// any other by its bytes.
+func frameName(f []byte) string {
+	if len(f) == CmdFrameLen && f[1] == typeStd {
+		switch {
+		case f[2] == 0x01 && f[3] == 0:
+			return "stop"
+		case f[2] == 0x01:
+			return fmt.Sprintf("set speed %.1f km/h", float64(f[3])/10)
+		case f[2] == 0x02:
+			return "set mode"
+		case f[2] == 0x04:
+			return "start"
+		}
+	}
+	return fmt.Sprintf("frame % x", f)
+}
+
 // EncodeSetPref builds the 10-byte preference command F7 A6 KEY SUB V0 V1 V2 AC CRC FD.
 // value is treated as a 24-bit big-endian payload (the high 8 bits are ignored).
 func EncodeSetPref(key PrefKey, sub byte, value uint32) []byte {
