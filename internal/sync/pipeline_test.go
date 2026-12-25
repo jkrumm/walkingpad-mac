@@ -6,70 +6,43 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jkrumm/walkingpad-mac/internal/store"
 )
 
-// TestPipeline_StitchOrphansReconciledAndDeleted simulates the exact
-// production scenario that left orphans on argo: a stitch ran in the past
-// WITHOUT writing tombstones (so local has no record of the merged-away
-// rows), but argo still holds them. A startup Reconcile + one sync tick
-// must leave argo and local in lockstep.
-func TestPipeline_StitchOrphansReconciledAndDeleted(t *testing.T) {
-	st := openRealStore(t)
-	ctx := context.Background()
-	now := time.Date(2026, 5, 17, 20, 0, 0, 0, time.UTC)
-
-	// Seed local with one survivor — the one the user actually kept.
-	survivorUUID := "survivor-uuid"
-	if _, err := st.OpenSession(ctx, survivorUUID, now.Add(-1*time.Hour)); err != nil {
-		t.Fatalf("seed local: %v", err)
-	}
-
-	// Argo state — survivor + 4 legacy orphans (the bug we hit in prod).
-	argo := newFakeArgo(t, []string{
-		survivorUUID,
-		"orphan-1", "orphan-2", "orphan-3", "orphan-4",
-	})
-
+// TestPipeline_EmptyStoreLeavesArgoUntouched: a new, lost or restored local
+// database holds fewer sessions than argo. A session missing locally is no
+// delete: only a tombstone is. The worker must send argo nothing at all.
+func TestPipeline_EmptyStoreLeavesArgoUntouched(t *testing.T) {
+	st := &countingStore{Store: openRealStore(t)}
+	argo := newFakeArgo(t, []string{"walk-1", "walk-2", "walk-3"})
 	w := newRealWorker(t, st, argo)
+	w.cfg.PollInterval = time.Millisecond
 
-	// Step 1: Reconcile finds the 4 orphans and writes tombstones locally.
-	orphans, err := w.Reconcile(ctx)
-	if err != nil {
-		t.Fatalf("Reconcile: %v", err)
-	}
-	if orphans != 4 {
-		t.Fatalf("Reconcile orphans = %d, want 4", orphans)
-	}
-	pending, _ := st.UnsyncedTombstones(ctx, 10)
-	if len(pending) != 4 {
-		t.Fatalf("pending tombstones = %d, want 4", len(pending))
-	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- w.Run(ctx) }()
 
-	// Step 2: SyncNow drains the tombstones via argo DELETE.
-	synced, failed, err := w.SyncNow(ctx)
-	if err != nil {
-		t.Fatalf("SyncNow: %v", err)
+	// The third tombstone read means the startup flush and one tick are complete.
+	ticked := waitFor(2*time.Second, func() bool { return st.tombstoneReads.Load() >= 3 })
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("Run: %v", err)
 	}
-	if synced != 4 || failed != 0 {
-		t.Errorf("drain: synced=%d failed=%d, want 4/0", synced, failed)
+	if !ticked {
+		t.Fatal("worker did not complete two flushes within 2s")
 	}
 
-	// Argo state should now match local: only the survivor remains.
-	remaining := argo.uuids()
-	if len(remaining) != 1 || remaining[0] != survivorUUID {
-		t.Errorf("argo final state = %v, want [%s]", remaining, survivorUUID)
+	if got := argo.requestLog(); len(got) != 0 {
+		t.Errorf("requests to argo = %v, want none", got)
 	}
-
-	// Local tombstones should all be marked synced.
-	pending, _ = st.UnsyncedTombstones(ctx, 10)
-	if len(pending) != 0 {
-		t.Errorf("post-drain pending tombstones = %d, want 0", len(pending))
+	if got := argo.uuids(); len(got) != 3 {
+		t.Errorf("argo final state = %v, want all 3 sessions", got)
 	}
 }
 
@@ -139,7 +112,19 @@ func openRealStore(t *testing.T) *store.Store {
 	return s
 }
 
-func newRealWorker(t *testing.T, st *store.Store, argo *fakeArgo) *Worker {
+// countingStore counts tombstone reads, the last step of every flush, so a test
+// can wait for whole flushes of the running worker.
+type countingStore struct {
+	*store.Store
+	tombstoneReads atomic.Int32
+}
+
+func (c *countingStore) UnsyncedTombstones(ctx context.Context, limit int) ([]store.Tombstone, error) {
+	c.tombstoneReads.Add(1)
+	return c.Store.UnsyncedTombstones(ctx, limit)
+}
+
+func newRealWorker(t *testing.T, st storeAPI, argo *fakeArgo) *Worker {
 	t.Helper()
 	w := &Worker{
 		cfg: Config{
@@ -156,12 +141,13 @@ func newRealWorker(t *testing.T, st *store.Store, argo *fakeArgo) *Worker {
 	return w
 }
 
-// fakeArgo serves both the paginated GET and the idempotent DELETE so the
-// pipeline test can exercise the same surface the daemon uses in production.
+// fakeArgo holds a set of sessions, serves the idempotent DELETE and logs every
+// request it receives.
 type fakeArgo struct {
-	mu  sync.Mutex
-	srv *httptest.Server
-	set map[string]struct{}
+	mu       sync.Mutex
+	srv      *httptest.Server
+	set      map[string]struct{}
+	requests []string
 }
 
 func newFakeArgo(t *testing.T, seed []string) *fakeArgo {
@@ -176,48 +162,16 @@ func newFakeArgo(t *testing.T, seed []string) *fakeArgo {
 }
 
 func (a *fakeArgo) handle(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	a.requests = append(a.requests, r.Method+" "+r.URL.Path)
+	a.mu.Unlock()
+
 	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/walking-pad/sessions":
-		a.handleList(w, r)
 	case r.Method == http.MethodDelete && len(r.URL.Path) > len("/walking-pad/sessions/"):
 		a.handleDelete(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/walking-pad/sessions":
-		a.handleUpsert(w, r)
 	default:
 		http.NotFound(w, r)
 	}
-}
-
-func (a *fakeArgo) handleList(w http.ResponseWriter, r *http.Request) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-
-	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-	if page < 1 {
-		page = 1
-	}
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	if limit <= 0 {
-		limit = 50
-	}
-	all := make([]string, 0, len(a.set))
-	for u := range a.set {
-		all = append(all, u)
-	}
-	start := (page - 1) * limit
-	end := start + limit
-	if start > len(all) {
-		start = len(all)
-	}
-	if end > len(all) {
-		end = len(all)
-	}
-	refs := make([]argoSessionRef, 0, end-start)
-	for _, u := range all[start:end] {
-		refs = append(refs, argoSessionRef{UUID: u})
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(argoSessionsPage{Data: refs, Total: len(all)})
 }
 
 func (a *fakeArgo) handleDelete(w http.ResponseWriter, r *http.Request) {
@@ -230,16 +184,10 @@ func (a *fakeArgo) handleDelete(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"uuid": uuid, "deleted": existed})
 }
 
-func (a *fakeArgo) handleUpsert(w http.ResponseWriter, r *http.Request) {
-	var body sessionPayload
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
+func (a *fakeArgo) requestLog() []string {
 	a.mu.Lock()
-	a.set[body.UUID] = struct{}{}
-	a.mu.Unlock()
-	w.WriteHeader(http.StatusCreated)
+	defer a.mu.Unlock()
+	return append([]string(nil), a.requests...)
 }
 
 func (a *fakeArgo) uuids() []string {

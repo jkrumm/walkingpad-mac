@@ -304,9 +304,9 @@ func TestLive_PushFailureDoesNotPanic(t *testing.T) {
 	}
 }
 
-// pushCounter sanity-checks that we don't double-count via the test recorder
-// itself — used as a guard for the assertions above.
-func TestLive_RecorderCountsCorrectly(t *testing.T) {
+// An unchanged session is still pushed on every tick: argo drops the snapshot
+// after its 15 s TTL.
+func TestLive_EveryTickPushes(t *testing.T) {
 	var n atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("/walking-pad/live", func(w http.ResponseWriter, _ *http.Request) {

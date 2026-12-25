@@ -175,7 +175,7 @@ curl "http://127.0.0.1:7706/summary/days?from=2026-11-01&to=2026-11-22"
 One Go process owns the BLE link. CoreBluetooth allows one connection per peripheral. Every other consumer talks HTTP.
 
 - **Session grouping:** pauses up to `gap_minutes` stay in one session. A drop shorter than `resume_within_seconds` resumes it.
-- **Argo sync:** closed sessions upload every 60 s, and at startup the host reconciles orphans. While a session is open, the host pushes a live snapshot to Argo once per second.
+- **Argo sync:** closed sessions upload every 60 s. While a session is open, the host pushes a live snapshot to Argo once per second.
 - **Storage:** `~/Library/Application Support/WalkingPad/db.sqlite`. Closed sessions are marked as synced after upload.
 
 The BLE protocol, the schema and the grouping rules are in [docs/protocol.md](docs/protocol.md). The BLE gotchas that fail silently are in [internal/AGENTS.md](internal/AGENTS.md).
