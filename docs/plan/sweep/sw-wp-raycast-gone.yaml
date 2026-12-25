@@ -9,9 +9,9 @@ facts:
     Read at 8d9d19d by the sweep of 2026-12-24, each point judged by a second reader. Open each line again and leave out what no longer holds.
     1. Raycast deletion is due: drop raycast/ and its CI, Make and script steps (spec.md:42, README.md:15, ci.yml:32).
   change: |-
-    1. Delete raycast/, scripts/raycast-dev.sh, the setup-node and npm ci steps in ci.yml, the node_modules rule and the tsc line in the Makefile, and the exclusions in .golangci.yml, .swiftlint.yml and .gitignore. make up runs make deploy only. Correct AGENTS.md, internal/AGENTS.md, README.md, the comments in project.yaml, cmd/walkingpad/main.go:5 and apple/WalkingPad/TotalsViews.swift:41, docs/protocol.md:222 and mark the choice in docs/spec.md:42 as done.
+    1. Delete raycast/, scripts/raycast-dev.sh, the setup-node and npm ci steps in ci.yml, the node_modules rule (also as a prerequisite of test) and the tsc line in the Makefile, the exclusion in .swiftlint.yml and the dist and .raycast lines in .gitignore. Keep raycast/node_modules/ in .gitignore and in .golangci.yml, with a comment that old checkouts still hold that untracked folder: its third-party Go file would stamp their builds -dirty and reach the linter. Name its removal by hand in the ship text. make up runs make deploy only. Correct AGENTS.md, internal/AGENTS.md, README.md, the comments in project.yaml, cmd/walkingpad/main.go:5 and apple/WalkingPad/TotalsViews.swift:41, docs/protocol.md:222 and mark the choice in docs/spec.md:42 as done.
   acceptance: |-
-    git grep -i raycast finds only the history in docs/plan and docs/spec.md. ci.yml has no Node step. make -n check-fast names no npm and no npx. make check-fast passes.
+    git grep -i raycast -- ':!docs/plan' ':!docs/spec.md' ':!.gitignore' ':!.golangci.yml' finds nothing. git check-ignore raycast/node_modules/x.go still matches. ci.yml has no Node step. make -n check-fast names no npm and no npx. make check-fast passes.
   decided: |-
     The removal is the recorded choice of docs/spec.md:42 and its date has passed; the commands of the personal launcher use the HTTP API and stay: the sweep's reading.
   not: |-
