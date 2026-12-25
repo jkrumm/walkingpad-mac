@@ -1,8 +1,10 @@
 title: "No start is sent to a belt whose state has not arrived yet"
 kind: bug
 prio: 22
-after: [sw-wp-stop-wins]
-seat: {tier: opus, effort: medium, why: "Seat: opus because the command moves a motor and depends on the age of a frame"}
+after: [ sw-wp-stop-wins ]
+seat: { tier: opus, effort: medium, why: "Seat: opus because the command moves a motor and depends on the age of a frame" }
+issue: 11044
+outcome: done
 facts:
   why: |-
     After a connect the host reports "connected" with the frame of the last connection, or with an empty one that reads as stopped. A start or speed command in that moment goes to a belt that may be running, and a second start frame halts it under the walker.
