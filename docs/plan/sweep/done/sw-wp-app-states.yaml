@@ -2,6 +2,8 @@ title: "The menu bar app shows the state that is true"
 kind: bug
 prio: 15
 lane: apple
+issue: 10814
+outcome: done
 facts:
   why: |-
     The red Stop button turns into a grey Start button while a speed change is on its way. Settings can show a raw Swift error, a cancelled save as a fault, or an old login item state. Paging the History list during a reload can skip walks.
