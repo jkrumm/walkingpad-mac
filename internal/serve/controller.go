@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sync"
 	"time"
 
 	"github.com/jkrumm/walkingpad-mac/internal/api"
@@ -46,6 +47,13 @@ type controller struct {
 	// constants) so tests can shrink them.
 	activePoll    time.Duration
 	activeTimeout time.Duration
+
+	// mu makes "check for a stop, then queue the frame" one step, so no frame of
+	// a pending command can be queued behind the stop frame.
+	mu sync.Mutex
+	// stopped is closed and replaced by every Stop. A start or speed command
+	// keeps the channel it found on arrival: closed means a stop came after it.
+	stopped chan struct{}
 }
 
 func newController(link linkSender, status statusReader) *controller {
@@ -54,6 +62,7 @@ func newController(link linkSender, status statusReader) *controller {
 		status:        status,
 		activePoll:    defaultActivePoll,
 		activeTimeout: defaultActiveTimeout,
+		stopped:       make(chan struct{}),
 	}
 }
 
@@ -65,13 +74,24 @@ func newController(link linkSender, status statusReader) *controller {
 // speedKmh == 0 means "just start; leave the speed at the device default".
 func (c *controller) Start(ctx context.Context, speedKmh float64) error {
 	if speedKmh <= 0 {
-		return c.ensureRunning()
+		return c.ensureRunning(c.stopSignal())
 	}
 	return c.startAtSpeed(ctx, speedKmh)
 }
 
-// Stop sends set-speed 0 (PRD §8 — confirmed on hardware to halt the belt).
+// Stop sends set-speed 0 (PRD §8 — confirmed on hardware to halt the belt) and
+// cancels every start and speed command that has not finished, also when the
+// stop frame itself cannot be sent.
+//
+// Only the pending frames are cancelled. A set-speed before ACTIVE is dropped by
+// the P1 (internal/AGENTS.md gotcha 10), so after a stop during the 3-2-1 ramp
+// the belt may still start, at the pad's own start speed. A second stop once the
+// belt is ACTIVE would change the frame sequence and needs a check at the pad.
 func (c *controller) Stop(_ context.Context) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	close(c.stopped)
+	c.stopped = make(chan struct{})
 	return c.send(ble.EncodeStopBelt())
 }
 
@@ -92,26 +112,28 @@ func (c *controller) SetStartSpeed(_ context.Context, speedKmh float64) error {
 
 // startAtSpeed ensures the belt is running, waits for it to reach ACTIVE, then
 // applies speedKmh. The wait is the crux: set-speed frames sent during STOPPED
-// or the 3-2-1 ramp are dropped by the device.
+// or the 3-2-1 ramp are dropped by the device. A Stop at any point in between
+// ends it with api.ErrStopped.
 func (c *controller) startAtSpeed(ctx context.Context, speedKmh float64) error {
-	if err := c.ensureRunning(); err != nil {
+	stopped := c.stopSignal()
+	if err := c.ensureRunning(stopped); err != nil {
 		return err
 	}
-	if err := c.waitForActive(ctx); err != nil {
+	if err := c.waitForActive(ctx, stopped); err != nil {
 		return err
 	}
 	frame, err := ble.EncodeSetSpeed(speedKmh)
 	if err != nil {
 		return fmt.Errorf("encode speed: %w", err)
 	}
-	return c.send(frame)
+	return c.sendUnlessStopped(stopped, frame)
 }
 
 // ensureRunning switches to manual mode and starts the belt unless it is
 // already ACTIVE or mid-ramp. Re-sending the start frame to a running P1 halts
 // it (docs/protocol.md §8, POST /start), so the state check is load-bearing, not an
 // optimization.
-func (c *controller) ensureRunning() error {
+func (c *controller) ensureRunning(stopped <-chan struct{}) error {
 	if state, connected := c.currentState(); connected && (state == ble.BeltActive || state.IsStarting()) {
 		return nil
 	}
@@ -119,16 +141,16 @@ func (c *controller) ensureRunning() error {
 	if err != nil {
 		return fmt.Errorf("encode mode: %w", err)
 	}
-	if err := c.send(modeFrame); err != nil {
+	if err := c.sendUnlessStopped(stopped, modeFrame); err != nil {
 		return err
 	}
-	return c.send(ble.EncodeStartBelt())
+	return c.sendUnlessStopped(stopped, ble.EncodeStartBelt())
 }
 
-// waitForActive blocks until the belt reports ACTIVE, ctx is cancelled, or the
-// timeout elapses. Returns nil once active; an error otherwise (the caller then
-// skips the set-speed it would have been ignored anyway).
-func (c *controller) waitForActive(ctx context.Context) error {
+// waitForActive blocks until the belt reports ACTIVE, a Stop arrives, ctx is
+// cancelled, or the timeout elapses. Returns nil once active; an error otherwise
+// (the caller then skips the set-speed it would have been ignored anyway).
+func (c *controller) waitForActive(ctx context.Context, stopped <-chan struct{}) error {
 	if state, connected := c.currentState(); connected && state == ble.BeltActive {
 		return nil
 	}
@@ -140,6 +162,8 @@ func (c *controller) waitForActive(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-stopped:
+			return api.ErrStopped
 		case <-deadline.C:
 			return fmt.Errorf("ble: belt did not reach active within %s", c.activeTimeout)
 		case <-ticker.C:
@@ -154,6 +178,27 @@ func (c *controller) waitForActive(ctx context.Context) error {
 func (c *controller) currentState() (ble.BeltState, bool) {
 	frame, _, connected := c.status.LastFrame()
 	return frame.State, connected
+}
+
+// stopSignal returns the channel the next Stop closes. A command takes it once,
+// on arrival.
+func (c *controller) stopSignal() <-chan struct{} {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.stopped
+}
+
+// sendUnlessStopped queues one frame of a start or speed command, or returns
+// api.ErrStopped when a Stop came after the command.
+func (c *controller) sendUnlessStopped(stopped <-chan struct{}, frame []byte) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	select {
+	case <-stopped:
+		return api.ErrStopped
+	default:
+		return c.send(frame)
+	}
 }
 
 // send translates the BLE-level disconnect into the api-level

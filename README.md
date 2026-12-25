@@ -164,7 +164,7 @@ curl "http://127.0.0.1:7706/summary/days?from=2026-11-01&to=2026-11-22"
 | `GET /health` | Version. The loopback listener needs no token; the remote listener requires one on every route. |
 | `GET /status` | Belt state, speed, distance, connection |
 | `POST /start` | Body `{"speed_kmh": 3.5}` optional. Waits about 4 to 5 s for the 3-2-1 ramp, then sets the speed. |
-| `POST /stop`, `POST /speed` | Stop; set speed in `0.5`–`6.0` km/h. Speed returns 503 when the pad is not connected. |
+| `POST /stop`, `POST /speed` | Stop; set speed in `0.5`–`6.0` km/h. Speed returns 503 when the pad is not connected. A stop cancels every start or speed request still waiting for the belt; those return 409. |
 | `POST /pref/start-speed` | Start speed saved on the pad |
 | `GET /sessions`, `GET /sessions/{uuid}` | Session list (`limit`, `before`) and one session |
 | `GET /summary`, `GET /summary/days` | Totals per period; per day for a range of at most 366 days |

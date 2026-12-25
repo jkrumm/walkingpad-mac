@@ -487,6 +487,17 @@ func TestSpeed_ControllerUnavailable(t *testing.T) {
 	}
 }
 
+func TestStartAndSpeed_409WhenStopped(t *testing.T) {
+	r := newRig(t, "")
+	r.ctrl.err = ErrStopped
+	for _, path := range []string{"/start", "/speed"} {
+		got, body := r.do(t, "POST", path, map[string]any{"speed_kmh": 3.0})
+		if got != 409 || !strings.Contains(string(body), "cancelled by a stop") {
+			t.Errorf("%s = %d %s, want 409 naming the stop", path, got, body)
+		}
+	}
+}
+
 func TestPrefStartSpeed(t *testing.T) {
 	r := newRig(t, "")
 	if got, _ := r.do(t, "POST", "/pref/start-speed", map[string]any{"speed_kmh": 2.0}); got != 200 {

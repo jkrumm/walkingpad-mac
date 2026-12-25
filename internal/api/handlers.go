@@ -358,6 +358,10 @@ func writeControllerError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusServiceUnavailable, "ble controller not connected")
 		return
 	}
+	if errors.Is(err, ErrStopped) {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		writeError(w, http.StatusGatewayTimeout, err.Error())
 		return

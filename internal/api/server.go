@@ -28,6 +28,9 @@ var (
 	// ErrControllerUnavailable signals the BLE writer is not wired up yet.
 	// Handlers translate to HTTP 503.
 	ErrControllerUnavailable = errors.New("ble controller unavailable")
+	// ErrStopped ends a start or speed command that a later stop cancelled.
+	// Handlers translate it to 409.
+	ErrStopped = errors.New("cancelled by a stop")
 	// ErrSyncDisabled signals the Argo sync worker has no credentials.
 	// Handlers translate to HTTP 503.
 	ErrSyncDisabled = errors.New("argo sync disabled")
