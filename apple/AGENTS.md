@@ -25,7 +25,8 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
   `/speed`. Stop is held while a speed is in flight for the same reason.
 - Settings is a `Window` scene, never the `Settings` scene (an accessory app cannot bring it forward).
   The host URL and start speed live in UserDefaults (`-hostURL <url>` overrides the URL for one run),
-  the token in the Keychain. Hotkeys are KeyboardShortcuts, pinned exactly in `apple/project.yml`.
+  the token in the Keychain. PadKit `HostAccess` owns the token rule: an unreadable one is read again on the first
+  401, when the popover or Settings opens and on Connect, never by polling, and is never deleted. Hotkeys are KeyboardShortcuts, pinned exactly in `apple/project.yml`.
 - Launch at login is never a disabled toggle: `SMAppService.mainApp` reports `notFound` for an app that has not
   registered yet, so the toggle always tries `register()` and shows the result or the error (`LoginItemState` in PadKit).
 - KeyboardShortcuts writes a Name's `initial:` shortcut into UserDefaults on first read, so changing a default reaches no

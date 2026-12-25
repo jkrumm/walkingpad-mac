@@ -35,13 +35,6 @@ struct HostPreferences {
   }
 }
 
-/// Where the host's bearer token is kept.
-protocol TokenStore {
-  func read() throws -> String?
-  func save(_ token: String) throws
-  func delete() throws
-}
-
 /// The token as a generic password in the login Keychain.
 struct KeychainTokenStore: TokenStore {
   struct Failure: LocalizedError {

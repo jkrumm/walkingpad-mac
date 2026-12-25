@@ -71,7 +71,10 @@ struct SettingsView: View {
     }
     .formStyle(.grouped)
     // Both: the window may appear while the app stays active, or be left open across a switch.
-    .onAppear { model.refreshLoginItem() }
+    .onAppear {
+      model.refreshLoginItem()
+      model.store.retryToken()
+    }
     .onReceive(
       NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification),
       perform: { _ in model.refreshLoginItem() }
@@ -154,17 +157,17 @@ private struct HostSection: View {
       TextField("URL", text: $model.hostURL, prompt: Text(verbatim: "http://127.0.0.1:7706"))
         .textContentType(.URL)
         .autocorrectionDisabled()
-      SecureField("Token", text: $model.token, prompt: Text("None"))
+      SecureField("Token", text: Bindable(model.access).token, prompt: Text("None"))
       HStack {
         let content = MenuBarContent(phase: model.store.phase, status: nil, speed: 0)
         Label(model.store.phase.title, systemImage: content.symbol)
           .foregroundStyle(model.store.phase.hasPad ? .primary : .secondary)
         Spacer()
         Button("Connect") { model.connect() }
-          .disabled(!model.hasChanges)
+          .disabled(!model.hasChanges && model.access.readError == nil)
           .keyboardShortcut(.defaultAction)
       }
-      if let error = model.connectError {
+      if let error = model.connectError ?? model.access.readError {
         Text(error).font(.caption).foregroundStyle(.red)
       }
     } header: {

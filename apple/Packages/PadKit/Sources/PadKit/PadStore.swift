@@ -30,6 +30,10 @@ public final class PadStore {
 
   /// The host the store polls; nil while none is set. The History window reads through it too.
   public private(set) var client: PadClient?
+  /// Why the stored token is unreadable, so a 401 names that instead of a refusal.
+  @ObservationIgnored var tokenReadError: String?
+  /// Reads an unreadable token again; the client that carries it, or nil. Set by `HostAccess`.
+  @ObservationIgnored var tokenRetry: (() -> PadClient?)?
   @ObservationIgnored private let sleep: Sleeper
   @ObservationIgnored private let now: @Sendable () -> Date
   @ObservationIgnored private var nap: Task<Void, Never>?
@@ -87,7 +91,13 @@ public final class PadStore {
       apply(answer)
     } catch {
       guard asked == generation, !PadPhase.isCancellation(error) else { return }
-      phase = PadPhase(error: error)
+      var next = PadPhase(error: error)
+      if next == .unauthorized {
+        // Only when the answer turns into a 401, not on every poll that repeats it.
+        if !phase.isRefusal, retryToken() { return }
+        if let tokenReadError { next = .tokenUnreadable(tokenReadError) }
+      }
+      phase = next
       status = nil
     }
   }
@@ -108,7 +118,20 @@ public final class PadStore {
   public func setPopoverOpen(_ open: Bool) {
     guard open != isPopoverOpen else { return }
     isPopoverOpen = open
-    if open { wake() }
+    guard open else { return }
+    retryToken()
+    wake()
+  }
+
+  /// Reads an unreadable token again; true when it now reads, and the next poll carries it. The
+  /// client is swapped without `configure`, which would drop a command in flight and let Stop
+  /// overtake a speed still on its way.
+  @discardableResult
+  public func retryToken() -> Bool {
+    guard let fresh = tokenRetry?() else { return false }
+    client = fresh
+    wake()
+    return true
   }
 
   /// Ends the current wait between two polls.

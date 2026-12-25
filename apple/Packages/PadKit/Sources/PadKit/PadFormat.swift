@@ -84,7 +84,7 @@ public struct MenuBarContent: Equatable, Sendable {
       self.init(symbol: "gearshape", text: nil)
     case .connecting, .hostUnreachable:
       self.init(symbol: "network.slash", text: nil)
-    case .unauthorized:
+    case .unauthorized, .tokenUnreadable:
       self.init(symbol: "lock", text: nil)
     case .padDisconnected:
       self.init(symbol: "antenna.radiowaves.left.and.right.slash", text: nil)

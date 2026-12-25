@@ -8,8 +8,9 @@ import PadKit
 @Observable
 final class SettingsModel {
   var hostURL: String
-  var token: String
   private(set) var startSpeed: Double
+  /// The token field and what the Keychain said about the stored one.
+  let access: HostAccess
   /// Why Connect refused, or why the token could not be stored.
   private(set) var connectError: String?
   /// Whether the pad took the start speed.
@@ -20,14 +21,9 @@ final class SettingsModel {
 
   let store: PadStore
   @ObservationIgnored private let preferences: HostPreferences
-  @ObservationIgnored private let tokens: any TokenStore
   @ObservationIgnored private let loginItems: any LoginItemControlling
   @ObservationIgnored private var savedHostURL: String
-  @ObservationIgnored private var savedToken: String
   @ObservationIgnored private var startSpeedSave: Task<Void, Never>?
-  /// The Keychain refused the read (a rebuilt binary it does not trust yet): an empty field then
-  /// means "unknown", and Connect must not delete the stored token.
-  @ObservationIgnored private let tokenUnreadable: Bool
 
   init(
     store: PadStore, preferences: HostPreferences, tokens: any TokenStore,
@@ -35,34 +31,22 @@ final class SettingsModel {
   ) {
     self.store = store
     self.preferences = preferences
-    self.tokens = tokens
+    access = HostAccess(store: store, tokens: tokens)
     loginItems = loginItem
-    var token = ""
-    var readError: String?
-    do {
-      token = try tokens.read() ?? ""
-    } catch {
-      readError = "The stored token could not be read: \(error.localizedDescription)"
-    }
-    tokenUnreadable = readError != nil
-    connectError = readError
     hostURL = preferences.hostURL
-    self.token = token
     savedHostURL = preferences.hostURL
-    savedToken = token
     startSpeed = preferences.startSpeed
     self.loginItem = loginItem.state()
     menuBarValues = preferences.menuBarValues
   }
 
   /// The URL or the token differ from what the store uses.
-  var hasChanges: Bool { hostURL != savedHostURL || token != savedToken }
+  var hasChanges: Bool { hostURL != savedHostURL || access.hasTokenChanges }
 
   /// Points the store at the saved host, or leaves it unconfigured. Called once at launch.
   func connectSaved() {
     store.startSpeed = startSpeed
-    store.configure(
-      HostAddress.parse(savedHostURL).map { PadClient(baseURL: $0, token: savedToken) })
+    access.connect(to: HostAddress.parse(savedHostURL))
   }
 
   /// Saves the URL and the token and points the store at them.
@@ -73,12 +57,9 @@ final class SettingsModel {
       connectError = "Not an http or https URL."
       return
     }
+    access.reread()
     do {
-      if !token.isEmpty {
-        try tokens.save(token)
-      } else if !tokenUnreadable {
-        try tokens.delete()
-      }
+      try access.saveToken()
     } catch {
       connectError = "The token could not be stored: \(error.localizedDescription)"
       return
@@ -86,7 +67,6 @@ final class SettingsModel {
     preferences.hostURL = trimmed
     hostURL = trimmed
     savedHostURL = trimmed
-    savedToken = token
     connectSaved()
   }
 

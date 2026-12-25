@@ -239,7 +239,7 @@ private struct PhaseNotice: View {
           .fixedSize(horizontal: false, vertical: true)
       }
       switch store.phase {
-      case .unconfigured, .unauthorized:
+      case .unconfigured, .unauthorized, .tokenUnreadable:
         SettingsButton(label: "Open Settings", systemImage: "gearshape")
           .buttonStyle(.borderedProminent)
       case .hostUnreachable, .padDisconnected:

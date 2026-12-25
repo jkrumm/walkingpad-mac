@@ -11,6 +11,8 @@ public enum PadPhase: Equatable, Sendable {
   case hostUnreachable(String)
   /// The host refused the bearer token.
   case unauthorized
+  /// The host answered 401 and the stored token could not be read, so none was sent.
+  case tokenUnreadable(String)
   /// The host answered but holds no BLE link to the pad.
   case padDisconnected
   /// The pad is connected and the belt does not move. The host's `stopped`, `standby`, a belt
@@ -42,6 +44,14 @@ public enum PadPhase: Equatable, Sendable {
     self = .hostUnreachable(Self.describe(error))
   }
 
+  /// The host answered 401.
+  var isRefusal: Bool {
+    switch self {
+    case .unauthorized, .tokenUnreadable: true
+    default: false
+    }
+  }
+
   /// The belt moves or is about to.
   public var isMoving: Bool {
     switch self {
@@ -65,6 +75,7 @@ public enum PadPhase: Equatable, Sendable {
     case .connecting: "Connecting…"
     case .hostUnreachable: "Host unreachable"
     case .unauthorized: "Token refused"
+    case .tokenUnreadable: "Not set up"
     case .padDisconnected: "Pad not connected"
     case .standby: "Ready"
     case .starting: "Starting…"
@@ -80,6 +91,7 @@ public enum PadPhase: Equatable, Sendable {
     case .connecting: nil
     case .hostUnreachable(let reason): "\(reason). Is the host running and reachable?"
     case .unauthorized: "The host refused the token. Check it in Settings."
+    case .tokenUnreadable(let message): message
     case .padDisconnected: "The host is up but has no Bluetooth link to the pad. Switch the pad on."
     case .standby, .starting, .active, .stopping: nil
     }

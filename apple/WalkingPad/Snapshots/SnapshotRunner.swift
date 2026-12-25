@@ -39,6 +39,7 @@
       let name: String
       let answer: SnapshotHost.Answer?
       var startInFlight = false
+      var tokenUnreadable = false
     }
 
     static let base = URL(string: "http://127.0.0.1:7706")
@@ -48,6 +49,9 @@
       Scenario(name: "unreachable", answer: .unreachable),
       Scenario(
         name: "unauthorized", answer: .http(401, #"{"error":"missing or bad bearer token"}"#)),
+      Scenario(
+        name: "token-unreadable", answer: .http(401, #"{"error":"missing or bad bearer token"}"#),
+        tokenUnreadable: true),
       Scenario(name: "disconnected", answer: .json(SnapshotStatus.disconnected)),
       Scenario(name: "standby", answer: .json(SnapshotStatus.standby)),
       Scenario(name: "start-pending", answer: .json(SnapshotStatus.standby), startInFlight: true),
@@ -96,6 +100,10 @@
       }
       let host = SnapshotHost(status: answer, holdWrites: scenario.startInFlight)
       let store = PadStore(client: PadClient(baseURL: base, transport: host), startSpeed: 3.0)
+      if scenario.tokenUnreadable {
+        let access = HostAccess(store: store, tokens: RefusingTokens(), transport: host)
+        access.connect(to: base)
+      }
       await store.refresh()
       if scenario.startInFlight {
         Task { await store.start() }
@@ -284,6 +292,17 @@
   /// No Keychain in the snapshot build.
   struct SnapshotTokens: TokenStore {
     func read() throws -> String? { "snapshot-token" }
+    func save(_ token: String) throws {}
+    func delete() throws {}
+  }
+
+  /// A Keychain that refuses every read.
+  struct RefusingTokens: TokenStore {
+    struct Refused: LocalizedError {
+      var errorDescription: String? { "User interaction is not allowed." }
+    }
+
+    func read() throws -> String? { throw Refused() }
     func save(_ token: String) throws {}
     func delete() throws {}
   }
