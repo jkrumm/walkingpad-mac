@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Verifies the signature of WalkingPad.app. Usage: scripts/verify-signature.sh <app> [--developer-id | --release]
-#   (none)          codesign --verify --deep --strict (an ad-hoc signature passes, a Developer ID one gets the full check)
+# Verifies the signature of WalkingPad.app. Usage: scripts/verify-signature.sh <app> --developer-id | --release
 #   --developer-id  Developer ID Application authority, the expected team, Hardened Runtime, a secure timestamp, no
 #                   get-task-allow, no app-sandbox: for the app and every nested framework, XPC service, helper and dylib
 #   --release       --developer-id plus a stapled ticket (stapler validate) and Gatekeeper (spctl: Notarized Developer ID)
@@ -9,10 +8,11 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-app="${1:?usage: verify-signature.sh <app> [--developer-id|--release]}"
-mode="${2:-}"
+usage="usage: verify-signature.sh <app> --developer-id|--release"
+app="${1:?$usage}"
+mode="${2:?$usage}"
 case "$mode" in
-  "" | --developer-id | --release) ;;
+  --developer-id | --release) ;;
   *) echo "unknown option: $mode" >&2; exit 2 ;;
 esac
 [[ -d "$app" ]] || { echo "no app at $app" >&2; exit 1; }
@@ -29,11 +29,6 @@ problem() {
 codesign --verify --deep --strict "$app" || { echo "verify-signature: codesign --verify failed for $app" >&2; exit 1; }
 
 info="$(codesign -dvv "$app" 2>&1)"
-if [[ -z "$mode" ]] && grep -q '^Signature=adhoc' <<<"$info"; then
-  echo "verify-signature: ad-hoc signature verifies (not a release build)"
-  exit 0
-fi
-
 load_team || { echo "verify-signature: no team id to compare against" >&2; exit 1; }
 
 # check_code <path> <label>: the signature facts every piece of shipped code must have.

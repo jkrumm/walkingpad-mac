@@ -8,7 +8,6 @@ BIN_DIR       := ./bin
 APP_BUNDLE    := $(BIN_DIR)/$(APP_NAME).app
 APP_INSTALL   := /Applications/$(APP_NAME).app
 PLIST_LABEL   := com.jkrumm.$(BINARY)
-PLIST_TMPL    := ./scripts/$(PLIST_LABEL).plist.tmpl
 PLIST_DST     := $(HOME)/Library/LaunchAgents/$(PLIST_LABEL).plist
 LOG_DIR       := $(HOME)/Library/Logs
 LOG_OUT       := $(LOG_DIR)/$(BINARY).log
@@ -123,7 +122,7 @@ deploy: ## ship the current build to /Applications and restart the LaunchAgent (
 	@mkdir -p "$(DATA_DIR)" "$(HOME)/Library/LaunchAgents"
 	@if [ ! -f $(PLIST_DST) ]; then \
 	  echo "first-run: installing LaunchAgent plist"; \
-	  ./scripts/install-launch-agent.sh $(PLIST_TMPL) $(PLIST_DST); \
+	  ./scripts/install-launch-agent.sh $(PLIST_DST); \
 	  launchctl load -w $(PLIST_DST); \
 	fi
 	@./scripts/deploy-guard.sh

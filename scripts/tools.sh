@@ -37,10 +37,7 @@ fetch() {
       exit 1
     fi
     mkdir -p "$work/out"
-    case "$url" in
-      *.tar.xz) tar -xJf "$work/archive" -C "$work/out" ;;
-      *) unzip -q "$work/archive" -d "$work/out" ;;
-    esac
+    unzip -q "$work/archive" -d "$work/out"
     chmod +x "$work/out/$rel"
     rm -rf "$dest"
     mkdir -p "$(dirname "$dest")"
