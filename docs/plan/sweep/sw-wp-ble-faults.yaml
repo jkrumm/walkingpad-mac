@@ -12,11 +12,11 @@ facts:
     3. ble link tests sleep through real reconnect backoff (link_test.go:149-179, link_test.go:181-217, client_test.go:83-120).
   change: |-
     1. After adapter.Connect succeeds, return an error if device.Address == (bluetooth.Address{}), so Link backs off and retries. Leave the dial and timeout behaviour alone.
-    2. Hand the write error to the onErr callback (nil-guarded), and reword both consumers so it is not reported as a decode error. No retries, no change to Write.
+    2. writeLoop takes the write as a func (Connect passes tx.WriteWithoutResponse) and onErr, so a test can run it with a write that fails. On an error it wraps a new sentinel ErrWrite and calls onErr in a goroutine (nil-guarded). Both consumers, serve.go and the connect command in cmd/walkingpad/main.go, tell it from a decode error with errors.Is: its own log line, and not counted as a decode error in the summary. No retries, no change to Client.Write.
     3. Add an unexported backoff func field on Link, defaulting to Backoff, set it to milliseconds in these four tests, and rewrite the comment. Keep the production schedule and backoff_test.go.
   acceptance: |-
-    An empty device address returns an error and the link backs off. A write error reaches the error callback, is logged as a write error, and the write loop does not wait for the callback. The four link tests keep their assertions and take under 1 s together. make check-fast passes.
+    Read in the diff, not tested: an empty device address returns an error before discoverChars and before any device.Disconnect. Tests on writeLoop with a failing write: the callback gets an error that is ErrWrite, a callback that blocks does not hold up the next frame, a nil callback does not panic. The four link tests keep their assertions and take under 1 s together. make check-fast passes.
   decided: |-
-    No wrapper is invented only to test the connect; the guard is one comparison: the sweep's.
+    No wrapper is invented only to test the connect; the guard is one comparison. The write func in step 2 is wanted: the sweep's.
   not: |-
     The dial timeout, the backoff steps in production and the frames stay. No retry of a command.

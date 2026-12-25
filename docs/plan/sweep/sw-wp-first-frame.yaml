@@ -10,9 +10,11 @@ facts:
     Read at 8d9d19d by the sweep of 2026-12-24 on a walk along the whole path and checked in the code by a second reader; not reproduced on a device. Open each line again.
     internal/ble/link.go:175-189 reports the connection before the first status is asked for (:242-250); internal/serve/status.go:43-56 sets connected and keeps the old frame; internal/serve/controller.go:114-126 and :154-157 trust it; internal/api/handlers.go:97-113; scripts/deploy-guard.sh:46-58 reads the same answer.
   change: |-
-    Connecting marks that no frame of this connection has arrived. Until observe clears the mark the state is unknown and a command that may send a start answers 503. Stop always goes through.
+    1. statusProvider: markConnected sets a mark that no frame of this connection has arrived, observe clears it. While connected with the mark set, LastFrame returns connected true, a zero time and only the state ble.BeltUnknown (new: a byte the pad never sends, String "unknown"). The stored frame is not overwritten.
+    2. GET /status then carries connected true and belt_state "unknown", without mode, speed_kmh and observed_at. belt_state is never left out: the deploy guard reads an empty one as safe and refuses "unknown". docs/protocol.md section 8 names it.
+    3. ensureRunning sends nothing and returns ErrControllerUnavailable (503) when the link is not connected or the state is BeltUnknown. waitForActive keeps waiting through it. Stop always goes through.
   acceptance: |-
-    With a fake link: connect, no frame, start and speed send no byte and answer 503, stop is sent; after one frame both work as today. The Swift client reads the unknown state from a fixture without an error. go test -race is green in make check-fast.
+    With a fake link and the real statusProvider behind the handlers: connect, no frame: POST /speed and POST /start, with and without a speed, send no byte and answer 503, also when the last frame of the old connection was ACTIVE (today /start without a speed answers 200); stop is sent; after one frame all work as today. A new contract case status-no-frame writes its golden file (make contracts) with belt_state "unknown", and PadKit's ContractTests list and decode it; status-unknown stays as it is. make check-fast passes.
   decided: |-
     A short refusal is better than a start on a guess: the sweep's.
   not: |-
