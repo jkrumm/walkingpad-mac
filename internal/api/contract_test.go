@@ -124,7 +124,8 @@ func statusCase(name string, state ble.BeltState, mode ble.Mode, speed float64) 
 }
 
 // seedCurrentSession opens a session through the manager and pauses it, so
-// its active window is closed and duration_s does not depend on the clock.
+// its active window is closed and duration_s does not depend on the clock. The stop follows the last running
+// frame closely enough not to count as an outage.
 func seedCurrentSession(t *testing.T, r *rig) {
 	t.Helper()
 	ctx := context.Background()
@@ -133,7 +134,7 @@ func seedCurrentSession(t *testing.T, r *rig) {
 		frame ble.Status
 	}{
 		{0, ble.Status{State: ble.BeltActive, Mode: ble.ModeManual, SpeedKmh: 4.0, Distance: 0, Steps: 0}},
-		{60 * time.Second, ble.Status{State: ble.BeltActive, Mode: ble.ModeManual, SpeedKmh: 4.5, Distance: 70, Steps: 110}},
+		{110 * time.Second, ble.Status{State: ble.BeltActive, Mode: ble.ModeManual, SpeedKmh: 4.5, Distance: 70, Steps: 110}},
 		{120 * time.Second, ble.Status{State: ble.BeltStopped, Mode: ble.ModeManual}},
 	}
 	for _, f := range frames {

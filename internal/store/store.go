@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"time"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
@@ -187,7 +188,9 @@ func (s *Store) OpenSession(ctx context.Context, uuid string, startedAt time.Tim
 }
 
 // CloseSession writes the final totals and the ended_at timestamp. After this
-// call the session is queued for Argo sync (synced_at is NULL by default).
+// call the session is queued for Argo sync. synced_at is cleared because an
+// upload that was in flight when the row was reopened stamps it with the
+// shorter walk already sent.
 func (s *Store) CloseSession(ctx context.Context, sessionID int64, endedAt time.Time, t SessionTotals) error {
 	_, err := s.db.ExecContext(ctx, `
 		UPDATE sessions SET
@@ -198,6 +201,7 @@ func (s *Store) CloseSession(ctx context.Context, sessionID int64, endedAt time.
 			avg_speed_kmh = ?,
 			max_speed_kmh = ?,
 			kcal = ?,
+			synced_at = NULL,
 			updated_at = ?
 		WHERE id = ?`,
 		formatTime(endedAt), t.DurationS, t.DistanceM, t.Steps,
@@ -257,9 +261,33 @@ func (s *Store) MostRecentSession(ctx context.Context) (*Session, error) {
 // synced_at so the row is treated as live again and the next CloseSession
 // re-queues it for Argo. Also bumps pause_count to reflect the gap. The
 // totals (duration_s / distance_m / …) are left untouched — they get
-// overwritten on the next close. Returns ErrNotFound if the id is unknown.
+// overwritten on the next close. The cleared ended_at is kept for ReopenedEnd
+// in the same transaction, so a restart can tell which samples the totals
+// already hold. Returns ErrNotFound if the id is unknown.
 func (s *Store) ReopenSession(ctx context.Context, sessionID int64) error {
-	res, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("reopen session %d: begin tx: %w", sessionID, err)
+	}
+	defer func() { _ = tx.Rollback() }() // no-op after Commit
+
+	var (
+		uuid  string
+		ended sql.NullString
+	)
+	err = tx.QueryRowContext(ctx, `SELECT uuid, ended_at FROM sessions WHERE id = ?`, sessionID).Scan(&uuid, &ended)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("reopen session %d: %w", sessionID, err)
+	}
+	if ended.Valid {
+		if err := metaSet(ctx, tx, reopenedEndKey(uuid), ended.String); err != nil {
+			return fmt.Errorf("reopen session %d: %w", sessionID, err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
 		UPDATE sessions SET
 			ended_at = NULL,
 			synced_at = NULL,
@@ -267,13 +295,11 @@ func (s *Store) ReopenSession(ctx context.Context, sessionID int64) error {
 			updated_at = ?
 		WHERE id = ?`,
 		formatTime(time.Now()), sessionID,
-	)
-	if err != nil {
+	); err != nil {
 		return fmt.Errorf("reopen session %d: %w", sessionID, err)
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return ErrNotFound
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("reopen session %d: commit: %w", sessionID, err)
 	}
 	return nil
 }
@@ -412,59 +438,10 @@ func (s *Store) samplesFor(ctx context.Context, sessionID int64) ([]Sample, erro
 		}
 		out = append(out, smp)
 	}
+	// ts is RFC3339Nano text, which does not sort exactly inside one second (a
+	// trimmed fraction), and the rebuild after a restart depends on the order.
+	slices.SortStableFunc(out, func(a, b Sample) int { return a.Ts.Compare(b.Ts) })
 	return out, rows.Err()
-}
-
-// LastSample returns the most recent sample (any belt_state) for the
-// session. ok=false when the session has no samples yet. Used by the
-// manager's seed path to detect whether the last frame was a stop (so the
-// session should restart paused).
-func (s *Store) LastSample(ctx context.Context, sessionID int64) (Sample, bool, error) {
-	return s.scanOneSample(ctx, `
-		SELECT id, session_id, ts, belt_state, speed_kmh, distance_m, steps,
-		       mode, button, COALESCE(raw_frame_hex, '')
-		FROM samples WHERE session_id = ? ORDER BY ts DESC, id DESC LIMIT 1`,
-		sessionID,
-	)
-}
-
-// LastRunningSample returns the most recent sample whose belt_state is in
-// {2, 4} (the values for which ble.BeltState.IsRunning() is true). Used by
-// the manager's seed path to recover the device-counter baseline so the
-// next live frame computes a small delta against the last known counter
-// instead of wholesale-adding the current counter value.
-//
-// ok=false when the session has no running samples (an unusual state — the
-// session was opened on a running frame but only stopped frames followed).
-func (s *Store) LastRunningSample(ctx context.Context, sessionID int64) (Sample, bool, error) {
-	return s.scanOneSample(ctx, `
-		SELECT id, session_id, ts, belt_state, speed_kmh, distance_m, steps,
-		       mode, button, COALESCE(raw_frame_hex, '')
-		FROM samples WHERE session_id = ? AND belt_state IN (2, 4)
-		ORDER BY ts DESC, id DESC LIMIT 1`,
-		sessionID,
-	)
-}
-
-func (s *Store) scanOneSample(ctx context.Context, query string, args ...any) (Sample, bool, error) {
-	var smp Sample
-	var tsStr string
-	err := s.db.QueryRowContext(ctx, query, args...).Scan(
-		&smp.ID, &smp.SessionID, &tsStr, &smp.BeltState,
-		&smp.SpeedKmh, &smp.DistanceM, &smp.Steps, &smp.Mode, &smp.Button,
-		&smp.RawFrameHex,
-	)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return Sample{}, false, nil
-		}
-		return Sample{}, false, fmt.Errorf("scan sample: %w", err)
-	}
-	smp.Ts, err = parseTime(tsStr)
-	if err != nil {
-		return Sample{}, false, err
-	}
-	return smp, true, nil
 }
 
 // LastSampleTime returns the timestamp of the most recent sample for the given

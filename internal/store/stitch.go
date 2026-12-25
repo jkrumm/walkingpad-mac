@@ -51,7 +51,7 @@ func (s *Store) StitchAdjacentSessions(ctx context.Context, window time.Duration
 	}
 	if len(closed) < 2 {
 		// Nothing to stitch but still mark the run so we don't re-walk.
-		return 0, s.metaSet(ctx, stitchAdjacentKey, formatTime(time.Now().UTC()))
+		return 0, metaSet(ctx, s.db, stitchAdjacentKey, formatTime(time.Now().UTC()))
 	}
 
 	merged := 0
@@ -76,7 +76,7 @@ func (s *Store) StitchAdjacentSessions(ctx context.Context, window time.Duration
 		merged++
 	}
 
-	if err := s.metaSet(ctx, stitchAdjacentKey, formatTime(time.Now().UTC())); err != nil {
+	if err := metaSet(ctx, s.db, stitchAdjacentKey, formatTime(time.Now().UTC())); err != nil {
 		return merged, err
 	}
 	return merged, nil

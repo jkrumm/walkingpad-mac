@@ -2,8 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 )
@@ -103,7 +101,7 @@ func (s *Store) BackfillDurations(ctx context.Context) (int, error) {
 		updated++
 	}
 
-	if err := s.metaSet(ctx, backfillDurationKey, formatTime(time.Now().UTC())); err != nil {
+	if err := metaSet(ctx, s.db, backfillDurationKey, formatTime(time.Now().UTC())); err != nil {
 		return updated, err
 	}
 	return updated, nil
@@ -164,30 +162,4 @@ func (s *Store) recomputeOne(ctx context.Context, sessionID int64, endedAt time.
 		closedActiveS = 0
 	}
 	return int64(closedActiveS), nil
-}
-
-// metaHas reports whether daemon_meta carries the given key.
-func (s *Store) metaHas(ctx context.Context, key string) (bool, error) {
-	var v string
-	err := s.db.QueryRowContext(ctx, `SELECT value FROM daemon_meta WHERE key = ?`, key).Scan(&v)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return false, nil
-		}
-		return false, fmt.Errorf("meta lookup %s: %w", key, err)
-	}
-	return true, nil
-}
-
-// metaSet writes (or overwrites) a daemon_meta entry.
-func (s *Store) metaSet(ctx context.Context, key, value string) error {
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO daemon_meta (key, value) VALUES (?, ?)
-		ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-		key, value,
-	)
-	if err != nil {
-		return fmt.Errorf("meta set %s: %w", key, err)
-	}
-	return nil
 }

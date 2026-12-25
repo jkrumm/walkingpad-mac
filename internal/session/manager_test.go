@@ -714,6 +714,151 @@ func TestEnsureSession_NoResurrectOnEmptyStore(t *testing.T) {
 	}
 }
 
+// timedFrame is a frame at an offset in seconds from the start of a test walk.
+type timedFrame struct {
+	at    float64
+	frame ble.Status
+}
+
+func ingestAll(t *testing.T, m *Manager, base time.Time, frames []timedFrame) {
+	t.Helper()
+	for _, f := range frames {
+		if err := m.Ingest(context.Background(), f.frame, base.Add(time.Duration(f.at*float64(time.Second)))); err != nil {
+			t.Fatalf("Ingest at %g s: %v", f.at, err)
+		}
+	}
+}
+
+func onlySession(t *testing.T, st *store.Store) store.Session {
+	t.Helper()
+	sessions, err := st.ListSessions(context.Background(), 10, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions) != 1 {
+		t.Fatalf("want 1 session, got %d", len(sessions))
+	}
+	return sessions[0]
+}
+
+// TestResume_AfterResurrectKeepsWholeWalk: a restart while a reopened session
+// is open must give the same totals as no restart. The stored totals end at
+// the first close; everything after it is only in the samples.
+func TestResume_AfterResurrectKeepsWholeWalk(t *testing.T) {
+	base := time.Date(2026, 5, 17, 13, 0, 0, 0, time.UTC)
+	// Closed at 75 s, reopened at 100 s. The stop at 10.5 s sorts before the
+	// last running sample at 10 s as text, after it as time.
+	first := []timedFrame{
+		{0, running(4.0, 0, 0)}, {5, running(4.0, 10, 12)}, {10, running(4.0, 20, 24)},
+	}
+	tests := []struct {
+		name          string
+		beforeRestart []timedFrame
+		afterRestart  []timedFrame
+		wantDistance  float64
+		wantSteps     int64
+		wantDuration  int64
+	}{
+		{
+			name:          "counter restarted, restart while running",
+			beforeRestart: []timedFrame{{10.5, stopped()}, {75, stopped()}, {100, running(4.0, 30, 40)}, {105, running(4.0, 40, 52)}},
+			afterRestart:  []timedFrame{{110, running(4.0, 50, 64)}},
+			wantDistance:  70, wantSteps: 88, wantDuration: 20,
+		},
+		{
+			name:          "counter continued, no stop seen",
+			beforeRestart: []timedFrame{{75, stopped()}, {100, running(4.0, 20, 24)}, {105, running(4.0, 30, 36)}},
+			afterRestart:  []timedFrame{{110, running(4.0, 40, 48)}},
+			wantDistance:  40, wantSteps: 48, wantDuration: 20,
+		},
+		{
+			name:          "restart while paused",
+			beforeRestart: []timedFrame{{75, stopped()}, {100, running(4.0, 0, 0)}, {105, running(4.0, 30, 36)}, {106, stopped()}},
+			afterRestart:  []timedFrame{{115, running(4.0, 10, 12)}, {120, running(4.0, 20, 24)}},
+			wantDistance:  70, wantSteps: 84, wantDuration: 21,
+		},
+	}
+	for _, tt := range tests {
+		for _, restart := range []bool{false, true} {
+			name := tt.name
+			if !restart {
+				name += " (control without restart)"
+			}
+			t.Run(name, func(t *testing.T) {
+				ctx := context.Background()
+				st := newTestStore(t)
+				m := newTestManager(t, st)
+				ingestAll(t, m, base, first)
+				ingestAll(t, m, base, tt.beforeRestart)
+				if restart {
+					m = newTestManager(t, st)
+					if err := m.Resume(ctx, base.Add(107*time.Second)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				ingestAll(t, m, base, tt.afterRestart)
+				if err := m.Tick(ctx, base.Add(5*time.Minute)); err != nil {
+					t.Fatal(err)
+				}
+
+				got := onlySession(t, st)
+				if !got.EndedAt.Valid {
+					t.Fatal("session must be closed")
+				}
+				if got.DistanceM != tt.wantDistance || got.Steps != tt.wantSteps || got.DurationS != tt.wantDuration {
+					t.Errorf("distance, steps, duration = %g, %d, %d, want %g, %d, %d",
+						got.DistanceM, got.Steps, got.DurationS, tt.wantDistance, tt.wantSteps, tt.wantDuration)
+				}
+			})
+		}
+	}
+}
+
+// TestOutage_CountsOnlyWithProofOfMotion: silence on the link counts as walked
+// only when the device counters moved on, live and after a restart.
+func TestOutage_CountsOnlyWithProofOfMotion(t *testing.T) {
+	base := time.Date(2026, 5, 17, 13, 0, 0, 0, time.UTC)
+	walk := []timedFrame{{0, running(4.0, 0, 0)}, {5, running(4.0, 10, 12)}, {10, running(4.0, 20, 24)}}
+	tests := []struct {
+		name         string
+		after        []timedFrame
+		wantDuration int64
+	}{
+		{"stopped during the outage", []timedFrame{{50, stopped()}}, 10},
+		{"stopped and restarted during the outage", []timedFrame{{50, running(4.0, 0, 0)}, {55, running(4.0, 10, 12)}}, 15},
+		{"counter did not move", []timedFrame{{50, running(4.0, 20, 24)}, {55, running(4.0, 30, 36)}}, 15},
+		{"kept running through the outage", []timedFrame{{50, running(4.0, 60, 72)}, {55, running(4.0, 70, 84)}}, 55},
+		{"silence within the grace", []timedFrame{{25, stopped()}}, 25},
+	}
+	for _, tt := range tests {
+		for _, restart := range []bool{false, true} {
+			name := tt.name
+			if restart {
+				name += ", replayed"
+			}
+			t.Run(name, func(t *testing.T) {
+				ctx := context.Background()
+				st := newTestStore(t)
+				m := newTestManager(t, st)
+				ingestAll(t, m, base, walk)
+				ingestAll(t, m, base, tt.after)
+				if restart {
+					m = newTestManager(t, st)
+					if err := m.Resume(ctx, base.Add(56*time.Second)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := m.Tick(ctx, base.Add(5*time.Minute)); err != nil {
+					t.Fatal(err)
+				}
+				if got := onlySession(t, st).DurationS; got != tt.wantDuration {
+					t.Errorf("duration_s = %d, want %d", got, tt.wantDuration)
+				}
+			})
+		}
+	}
+}
+
 // --- misc -------------------------------------------------------------------
 
 func TestManager_StoppingFrameCounted(t *testing.T) {

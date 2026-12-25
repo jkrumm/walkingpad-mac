@@ -187,9 +187,9 @@ State machine in `session/manager.go`, fed by every status frame from BLE.
 4. **RESUMED_SESSION** when belt re-enters ACTIVE within the grace window → keep the existing session open; increment `pause_count`.
 
 **Edge cases:**
-- Daemon restart mid-session: on startup, look for the most recent unended session; if `started_at < 6h ago`, resume it; otherwise force-close with `ended_at = last_sample_ts`.
+- Daemon restart mid-session: on startup, look for the most recent unended session; if `started_at < 6h ago`, resume it; otherwise force-close with `ended_at = last_sample_ts`. A session that was closed and reopened keeps its stored totals and adds only the samples newer than the `ended_at` it had before the reopening (`daemon_meta`, key `reopened_end:<uuid>`).
 - Distance/steps counters reset on the device when belt goes to STANDBY → trust device counters within a session, but on RESUMED_SESSION add the post-resume values to the pre-pause totals (we track `baseline_distance`, `baseline_steps` per resume).
-- BLE drop mid-session: don't close immediately. Auto-reconnect for up to 60 s; if reconnect succeeds, RESUMED_SESSION; if not, treat the drop time as the effective stop and CLOSE_SESSION.
+- BLE drop mid-session: don't close immediately. Auto-reconnect for up to 60 s; if reconnect succeeds, RESUMED_SESSION; if not, treat the drop time as the effective stop and CLOSE_SESSION. Silence of more than 15 s counts as active time only when the device counters moved on across it (no reset, distance advanced); otherwise the active time ends at the last running frame.
 
 ---
 

@@ -202,6 +202,68 @@ func TestSyncQueue(t *testing.T) {
 	}
 }
 
+// An upload that started before the reopening ends after it and stamps the
+// open row: the next close must queue the longer walk again.
+func TestCloseSession_RequeuesAfterLateMarkSynced(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	base := time.Date(2026, 5, 17, 13, 0, 0, 0, time.UTC)
+
+	id, err := s.OpenSession(ctx, "u1", base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CloseSession(ctx, id, base.Add(time.Minute), SessionTotals{DurationS: 60}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReopenSession(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkSynced(ctx, "u1", base.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CloseSession(ctx, id, base.Add(3*time.Minute), SessionTotals{DurationS: 120}); err != nil {
+		t.Fatal(err)
+	}
+
+	queue, err := s.UnsyncedSessions(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(queue) != 1 || queue[0].DurationS != 120 {
+		t.Errorf("queue = %+v, want u1 with 120 s", queue)
+	}
+}
+
+func TestReopenSession_RecordsLatestEnd(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	base := time.Date(2026, 5, 17, 13, 0, 0, 0, time.UTC)
+
+	id, err := s.OpenSession(ctx, "u1", base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := s.ReopenedEnd(ctx, "u1"); err != nil || ok {
+		t.Fatalf("never reopened: ok = %v, err = %v, want no recorded end", ok, err)
+	}
+	for _, end := range []time.Time{base.Add(time.Minute), base.Add(5*time.Minute + 500*time.Millisecond)} {
+		if err := s.CloseSession(ctx, id, end, SessionTotals{}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ReopenSession(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		got, ok, err := s.ReopenedEnd(ctx, "u1")
+		if err != nil || !ok || !got.Equal(end) {
+			t.Errorf("ReopenedEnd = %v, %v, %v, want %v", got, ok, err, end)
+		}
+	}
+	if err := s.ReopenSession(ctx, id+1); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown id: err = %v, want ErrNotFound", err)
+	}
+}
+
 func TestListSessions_OrderAndCursor(t *testing.T) {
 	ctx := context.Background()
 	s := openTest(t)

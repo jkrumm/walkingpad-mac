@@ -48,8 +48,9 @@ const resumeMaxAge = 6 * time.Hour
 // runningGapMaxSeconds caps how much wall-time can elapse between two
 // "running" samples before we stop counting the gap toward kcal. With 1 Hz
 // polling, samples arrive ~1 s apart; 15 s tolerates the P1's slower frame
-// rate (3-5 s/frame is common) and short BLE blips. Duration accounting no
-// longer uses this — it accumulates by window, not by per-frame dt.
+// rate (3-5 s/frame is common) and short BLE blips. Duration accounting
+// accumulates by window, not by per-frame dt; there this is the silence after
+// which a window survives only if the device counters moved on (sealOutage).
 const runningGapMaxSeconds = 15.0
 
 // Config configures a Manager. All fields are required.
@@ -124,6 +125,21 @@ func (r *runState) closeActiveWindow(now time.Time) {
 	}
 	r.closedActiveS += now.Sub(r.activeWindowStart).Seconds()
 	r.activeWindowStart = time.Time{}
+}
+
+// sealOutage ends the open window at the last running frame when the link was
+// silent for longer than runningGapMaxSeconds before this frame, unless the
+// device counters prove the belt ran on: no reset and distance advanced.
+// Without that proof the belt stopped at an unknown moment, and the silence
+// must not count as walking.
+func (r *runState) sealOutage(devDistance float64, devSteps uint32, ts time.Time) {
+	if r.activeWindowStart.IsZero() || ts.Sub(r.lastRunningTs).Seconds() <= runningGapMaxSeconds {
+		return
+	}
+	if devDistance > r.lastDevDistance && devSteps >= r.lastDevSteps {
+		return
+	}
+	r.closeActiveWindow(r.lastRunningTs)
 }
 
 // NewManager wires a Manager. The logger is required; pass slog.Default() in tests.
@@ -240,7 +256,7 @@ func (m *Manager) Resume(ctx context.Context, now time.Time) error {
 // rebuildFromHistoryLocked picks the right reconstruction strategy for an
 // open session that pre-exists this Manager instance:
 //   - Stored totals non-zero → seedFromStoredLocked: preserve the truth
-//     and seed baselines from the last sample.
+//     and add only what was walked since the close they come from.
 //   - Stored totals zero → replayLocked: the session was never closed (real
 //     crash mid-walk), so re-derive totals from the sample stream.
 func (m *Manager) rebuildFromHistoryLocked(ctx context.Context, sess *store.Session) error {
@@ -310,22 +326,7 @@ func (m *Manager) Ingest(ctx context.Context, frame ble.Status, now time.Time) e
 		return fmt.Errorf("append sample: %w", err)
 	}
 
-	// Update in-memory totals.
-	if isRunning {
-		m.applyRunningTick(frame.SpeedKmh, frame.Distance, frame.Steps, now)
-		m.cur.lastSpeedKmh = frame.SpeedKmh
-		m.cur.paused = false
-	} else {
-		// Non-running frame: close the active window (the seconds we've been
-		// running just became part of closedActiveS) and drop the device-
-		// counter baseline so the next running frame starts a fresh delta
-		// window (the belt may reset its counters across STANDBY — internal/AGENTS.md gotcha #8).
-		m.cur.closeActiveWindow(now)
-		m.cur.lastDevDistance = 0
-		m.cur.lastDevSteps = 0
-		m.cur.lastSpeedKmh = 0
-		m.cur.paused = true
-	}
+	m.applyFrame(frame.State, frame.SpeedKmh, frame.Distance, frame.Steps, now)
 	return nil
 }
 
@@ -387,7 +388,7 @@ func (m *Manager) ensureSessionLocked(ctx context.Context, now time.Time) error 
 				return m.resurrectLocked(ctx, recent, now)
 			}
 		} else if now.Sub(recent.StartedAt) <= resumeMaxAge {
-			return m.replayLocked(ctx, recent)
+			return m.rebuildFromHistoryLocked(ctx, recent)
 		}
 	}
 	return m.openLocked(ctx, now)
@@ -493,9 +494,37 @@ func (m *Manager) closeLocked(ctx context.Context, endedAt time.Time) error {
 	return nil
 }
 
-// applyRunningTick is the single accumulator used by both Ingest (live frames)
-// and replayLocked (persisted samples). All inputs are device-reported values
-// for a single tick; ts is the wall time at which they were observed.
+// applyFrame advances the open session by one frame. Ingest feeds it live
+// frames, the rebuild paths persisted samples, so a restart ends at the totals
+// the running daemon had.
+func (m *Manager) applyFrame(state ble.BeltState, speedKmh, devDistance float64, devSteps uint32, ts time.Time) {
+	m.cur.sealOutage(devDistance, devSteps, ts)
+	if state.IsRunning() {
+		m.applyRunningTick(speedKmh, devDistance, devSteps, ts)
+		m.cur.lastSpeedKmh = speedKmh
+		m.cur.paused = false
+		return
+	}
+	// Non-running frame: close the active window (the seconds we've been
+	// running just became part of closedActiveS) and drop the device-counter
+	// baseline so the next running frame starts a fresh delta window (the belt
+	// may reset its counters across STANDBY — internal/AGENTS.md gotcha #8).
+	m.cur.closeActiveWindow(ts)
+	m.cur.lastDevDistance = 0
+	m.cur.lastDevSteps = 0
+	m.cur.lastSpeedKmh = 0
+	m.cur.paused = true
+}
+
+// applySample is applyFrame for a persisted sample.
+func (m *Manager) applySample(smp store.Sample) {
+	// #nosec G115 -- belt_state is a single wire byte, steps round-trips through the device's native uint32 counter
+	m.applyFrame(ble.BeltState(smp.BeltState), smp.SpeedKmh, smp.DistanceM, uint32(smp.Steps), smp.Ts)
+}
+
+// applyRunningTick is the running half of applyFrame. All inputs are
+// device-reported values for a single tick; ts is the wall time at which they
+// were observed.
 func (m *Manager) applyRunningTick(speedKmh, devDistance float64, devSteps uint32, ts time.Time) {
 	// Distance delta. Device may have reset its counter between two running
 	// samples (e.g. across a STANDBY pause) — clamp the delta to zero in that
@@ -565,9 +594,10 @@ func (m *Manager) applyRunningTick(speedKmh, devDistance float64, devSteps uint3
 }
 
 // seedFromStoredLocked builds m.cur from the session row's stored totals
-// (the truth at the previous close) and seeds the device-counter baseline
-// from the most-recent running sample so the next live frame computes a
-// small delta on top.
+// (the truth at the previous close), seeds the device-counter baseline from the
+// last running sample those totals cover, and applies the samples recorded
+// after that close: a reopened session that was still running when the daemon
+// went down. Without a recorded close every sample counts as covered.
 //
 // This is the right path whenever stored totals exist. Re-running
 // applyRunningTick over every sample (replayLocked) is deterministic in
@@ -581,6 +611,15 @@ func (m *Manager) applyRunningTick(speedKmh, devDistance float64, devSteps uint3
 // Replay remains the right path for sessions that were truly never closed
 // (stored totals = 0) — typically a crash mid-walk.
 func (m *Manager) seedFromStoredLocked(ctx context.Context, sess *store.Session) error {
+	coveredUntil, reopened, err := m.store.ReopenedEnd(ctx, sess.UUID)
+	if err != nil {
+		return fmt.Errorf("seed: %w", err)
+	}
+	_, samples, err := m.store.GetSession(ctx, sess.UUID)
+	if err != nil {
+		return fmt.Errorf("seed get session: %w", err)
+	}
+
 	m.cur = &runState{
 		sessionID:      sess.ID,
 		uuid:           sess.UUID,
@@ -593,39 +632,32 @@ func (m *Manager) seedFromStoredLocked(ctx context.Context, sess *store.Session)
 		pauseCount:     sess.PauseCount,
 	}
 
-	lastRun, hasRunning, err := m.store.LastRunningSample(ctx, sess.ID)
-	if err != nil {
-		return fmt.Errorf("seed last running sample: %w", err)
-	}
-	if hasRunning {
-		m.cur.lastRunningTs = lastRun.Ts
-		m.cur.lastDevDistance = lastRun.DistanceM
-		// #nosec G115 -- steps round-trips through the device's native uint32 counter
-		m.cur.lastDevSteps = uint32(lastRun.Steps)
-		m.cur.lastSpeedKmh = lastRun.SpeedKmh
-	}
-
-	last, hasAny, err := m.store.LastSample(ctx, sess.ID)
-	if err != nil {
-		return fmt.Errorf("seed last sample: %w", err)
-	}
-	if hasAny {
+	for _, smp := range samples {
+		if reopened && smp.Ts.After(coveredUntil) {
+			m.applySample(smp)
+			continue
+		}
 		// #nosec G115 -- belt_state is a single wire byte (values 0..9)
-		belt := ble.BeltState(last.BeltState)
-		if !belt.IsRunning() {
-			// Session is currently paused. Clear display speed but keep the
-			// dev-counter baselines from the last running sample — the
-			// clamp in applyRunningTick handles the STANDBY-reset case if
-			// the device counter actually wraps to zero.
+		if !ble.BeltState(smp.BeltState).IsRunning() {
+			// Paused. Clear the display speed but keep the counter baseline of
+			// the last running sample — the clamp in applyRunningTick handles
+			// a device counter that restarted at zero.
 			m.cur.lastSpeedKmh = 0
 			m.cur.paused = true
+			continue
 		}
+		m.cur.lastRunningTs = smp.Ts
+		m.cur.lastDevDistance = smp.DistanceM
+		// #nosec G115 -- steps round-trips through the device's native uint32 counter
+		m.cur.lastDevSteps = uint32(smp.Steps)
+		m.cur.lastSpeedKmh = smp.SpeedKmh
+		m.cur.paused = false
 	}
 	return nil
 }
 
 // replayLocked rebuilds the in-memory accumulators from persisted samples.
-// Used by Resume; runs through the same applyRunningTick path so totals match
+// Used by Resume; runs through the same applyFrame path so totals match
 // what Ingest would have produced live.
 func (m *Manager) replayLocked(ctx context.Context, sess *store.Session) error {
 	_, samples, err := m.store.GetSession(ctx, sess.UUID)
@@ -641,18 +673,7 @@ func (m *Manager) replayLocked(ctx context.Context, sess *store.Session) error {
 	}
 
 	for _, smp := range samples {
-		// #nosec G115 -- belt_state is a single wire byte (values 0..9, see ble.BeltState)
-		belt := ble.BeltState(smp.BeltState)
-		if belt.IsRunning() {
-			// #nosec G115 -- steps round-trips through the device's native uint32 counter
-			m.applyRunningTick(smp.SpeedKmh, smp.DistanceM, uint32(smp.Steps), smp.Ts)
-		} else {
-			// Mirror Ingest: close the active window on each non-running
-			// sample so replay produces the same closedActiveS as live.
-			m.cur.closeActiveWindow(smp.Ts)
-			m.cur.lastDevDistance = 0
-			m.cur.lastDevSteps = 0
-		}
+		m.applySample(smp)
 	}
 	return nil
 }
