@@ -28,7 +28,7 @@ for agents.
 | BLE library | **`tinygo.org/x/bluetooth` v0.16.0** | Only cross-platform Go BLE lib; P1 verified on v0.10.0, not yet on v0.16.0 |
 | SQLite driver | **`modernc.org/sqlite`** | Pure Go (no CGO) — keeps cross-compile easy |
 | HTTP | **stdlib `net/http`** | Loopback only, no framework needed |
-| Logging | **`log/slog`** → JSONL on disk + pretty on stderr | Standard library, structured |
+| Logging | **`log/slog`** → text on stderr, which launchd writes to `~/Library/Logs/walkingpad.err` | Standard library, key=value records |
 | Config | **TOML** via `github.com/BurntSushi/toml` | Human-editable |
 | Raycast extension | **TypeScript** with `@raycast/api` + `@raycast/utils` | Standard Raycast stack |
 

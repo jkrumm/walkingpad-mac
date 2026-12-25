@@ -155,10 +155,6 @@ func DefaultConfigPath() (string, error) {
 	return filepath.Join(dir, "config.toml"), nil
 }
 
-// LogJSONLPath is the on-disk structured log sink. The pretty text stream lives
-// on stderr (captured by launchd into /tmp/walkingpad.log via the plist).
-const LogJSONLPath = "/tmp/walkingpad.jsonl"
-
 func containsString(haystack []string, needle string) bool {
 	for _, s := range haystack {
 		if s == needle {

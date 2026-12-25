@@ -114,6 +114,12 @@ func newRig(t *testing.T, token string) *rig {
 // request helpers send cfg.Token as the bearer when it is set.
 func newRigWith(t *testing.T, cfg Config) *rig {
 	t.Helper()
+	return newRigLogged(t, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+}
+
+// newRigLogged is newRigWith with the daemon logger supplied by the test.
+func newRigLogged(t *testing.T, cfg Config, log *slog.Logger) *rig {
+	t.Helper()
 	token := cfg.Token
 	st, err := store.Open(filepath.Join(t.TempDir(), "api.sqlite"))
 	if err != nil {
@@ -133,7 +139,7 @@ func newRigWith(t *testing.T, cfg Config) *rig {
 		Controller: ctrl,
 		Status:     statusFake,
 		Syncer:     syncerFake,
-		Logger:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger:     log,
 	})
 	srv := httptest.NewServer(s.Handler())
 

@@ -378,13 +378,11 @@ func runServe(ctx context.Context, args []string) int {
 		return 1
 	}
 
-	log, closer, err := logger.New(cfg)
+	log, err := logger.New(cfg)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "init logger: %v\n", err)
 		return 1
 	}
-	defer func() { _ = closer.Close() }()
-
 	if err := serve.Run(ctx, cfg, log, Version); err != nil {
 		log.Error("serve.exit", "err", err)
 		return 1

@@ -200,14 +200,19 @@ func (s *Server) guard(h http.HandlerFunc, enforce bool) http.Handler {
 	})
 }
 
-// logRequest is a tiny access-log middleware. It uses the daemon logger at
-// info level so requests appear in both the JSONL sink and pretty stderr.
+// logRequest is a tiny access-log middleware. A GET that does not fail logs at
+// debug: clients poll /status, and at info those lines bury the walks and
+// faults. Everything else logs at info.
 func logRequest(log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rw := &statusRecorder{ResponseWriter: w, status: 200}
 		next.ServeHTTP(rw, r)
-		log.Info("http",
+		lvl := slog.LevelInfo
+		if r.Method == http.MethodGet && rw.status < 400 {
+			lvl = slog.LevelDebug
+		}
+		log.Log(r.Context(), lvl, "http",
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", rw.status,
