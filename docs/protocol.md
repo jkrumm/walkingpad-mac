@@ -205,6 +205,8 @@ Two listeners serve the same routes; both bind `127.0.0.1` and speak plain HTTP.
 
 The remote listener exists for the tailnet door: the mini's Caddy terminates TLS and forwards to `127.0.0.1:<remote_port>`. `/health` is guarded there because nothing on the remote path probes it unauthenticated (the local Kuma probe and `make verify` use the local listener, which is why it stays open). Tokens are compared in constant time and never logged.
 
+**Browser requests (local listener).** The local listener answers `403`, before any handler, when `Host` is not `127.0.0.1:<http_port>` or `localhost:<http_port>`. It does the same for a non-`GET` request with an `Origin` header, or a `Sec-Fetch-Site` other than `none` or `same-origin`. A web page open in a same-machine browser reaches loopback too; the app, CLI, curl and Raycast send neither header. The remote listener checks neither: its `Host` is the reverse proxy's and every route needs the token.
+
 **Remote token.** `remote_token` (env `KSWP_REMOTE_TOKEN`) wins when set. Otherwise the daemon creates `<data dir>/remote-token` (32 random bytes as hex, mode `0600`) on first start with `remote_port` set and reuses it afterwards. `walkingpad token` prints it (creating it if needed).
 
 ### Endpoints

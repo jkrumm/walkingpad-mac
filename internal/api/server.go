@@ -14,7 +14,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jkrumm/walkingpad-mac/internal/session"
@@ -129,7 +131,47 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /summary/days", s.auth(s.handleSummaryDays))
 	mux.Handle("POST /sync/argo", s.auth(s.handleSyncArgo))
 
-	return logRequest(s.deps.Logger, mux)
+	var h http.Handler = mux
+	if !s.cfg.RequireToken {
+		h = refuseBrowsers(mux)
+	}
+	return logRequest(s.deps.Logger, h)
+}
+
+// refuseBrowsers guards the listener that takes commands without a token: a web
+// page open in a browser on the same machine reaches loopback too. A page's
+// cross-origin write carries Origin or Sec-Fetch-Site, and a name rebound to
+// 127.0.0.1 shows in Host. The app, the CLI, curl and Raycast send neither.
+func refuseBrowsers(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !loopbackHost(r) {
+			writeError(w, http.StatusForbidden, "host not allowed")
+			return
+		}
+		if r.Method != http.MethodGet {
+			site := r.Header.Get("Sec-Fetch-Site")
+			if len(r.Header.Values("Origin")) > 0 || (site != "" && site != "none" && site != "same-origin") {
+				writeError(w, http.StatusForbidden, "cross-origin request refused")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// loopbackHost reports whether Host names loopback with the port the request
+// arrived on.
+func loopbackHost(r *http.Request) bool {
+	local, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if !ok {
+		return false
+	}
+	_, port, err := net.SplitHostPort(local.String())
+	if err != nil {
+		return false
+	}
+	host, hostPort, err := net.SplitHostPort(r.Host)
+	return err == nil && hostPort == port && (host == "127.0.0.1" || strings.EqualFold(host, "localhost"))
 }
 
 // auth wraps a handler with the Bearer-token check. When cfg.Token is empty

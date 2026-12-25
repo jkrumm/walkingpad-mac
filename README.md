@@ -103,7 +103,9 @@ token = ""                    # sync runs only with a token; KSWP_ARGO_TOKEN ove
 
 ### Remote listener and token
 
-The API listens on `127.0.0.1` only. With `remote_port` set, a second loopback listener starts. It answers 401 on every route, `/health` included, unless the request carries `Authorization: Bearer <token>`.
+The API listens on `127.0.0.1` only. It takes commands without a token, so it answers `403` to requests a web page would send: a foreign `Host`, or a write with `Origin` or a cross-site `Sec-Fetch-Site`.
+
+With `remote_port` set, a second loopback listener starts. It answers 401 on every route, `/health` included, unless the request carries `Authorization: Bearer <token>`.
 
 The token comes from `remote_token` in the config, else `KSWP_REMOTE_TOKEN`, else the generated file `remote-token` in the data directory. `walkingpad token` prints it. Keep it out of tracked files.
 
