@@ -10,9 +10,9 @@ facts:
     Read at 8d9d19d by the sweep of 2026-12-24 on a walk along the whole path and checked in the code by a second reader; not reproduced on a device. Open each line again.
     apple/WalkingPad/SettingsModel.swift:40-56 (one read, constant tokenUnreadable), :62-66 (the empty token goes to the client), :69-90 (connect keeps the stored token and connects without it); PadKit/PadPhase.swift:37-40 and :82.
   change: |-
-    connect() and a refused request read the token again while it is unreadable. Until then the app does not ask the host and shows the message it already has for a token that could not be read. The rule sits in PadKit with a token store that fails once.
+    Move the TokenStore protocol to PadKit and put the rule there, tested with a store that fails once; KeychainTokenStore stays in the app. While the token is unreadable the app asks the host as today (the loopback listener needs no token) and reads the token again: when the answer first turns into unauthorized (not on every 401 poll), when the popover or the Settings window opens, and on connect(). The Connect button is also enabled while the token is unreadable (today it is disabled when nothing was edited). A read that works configures the store with the token, fills the Settings field if the user typed nothing, clears the read error and makes delete work again. While the read keeps failing, a 401 shows the existing message for the unreadable token, not that the host refused it.
   acceptance: |-
-    Tests: the first read fails, the second works, the next request carries the token; a token the user deletes is still deleted. make check-fast passes, CI builds the app.
+    Tests: the first read fails, the store still asks the host; after the first 401 the second read works and the next request carries the token; further 401 answers read nothing more while the read keeps failing; a token the user deletes is still deleted. make check-fast passes, CI builds the app.
   decided: |-
     The existing message is used, no new text: the sweep's.
   not: |-
