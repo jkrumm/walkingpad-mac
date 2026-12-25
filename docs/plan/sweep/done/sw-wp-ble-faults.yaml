@@ -1,7 +1,9 @@
 title: "A failed Bluetooth connect no longer ends the daemon, and a lost command leaves a trace"
 kind: bug
 prio: 20
-after: [sw-wp-reconcile]
+after: [ sw-wp-reconcile ]
+issue: 10957
+outcome: done
 facts:
   why: |-
     When CoreBluetooth reports a failed connect, the library returns an empty device without an error and the daemon panics on it. A start, stop or speed frame that could not be written vanishes without a log line. The link tests sleep about 6 s in every check.
