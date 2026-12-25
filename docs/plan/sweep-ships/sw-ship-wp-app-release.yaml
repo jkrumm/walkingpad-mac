@@ -1,0 +1,23 @@
+title: "The menu bar app on the MacBook holds the five repairs of the sweep"
+kind: bug
+prio: 35
+after: [sw-wp-swift-dead]
+lane: apple
+paths:
+  - Makefile
+  - scripts/install-macbook.sh
+facts:
+  why: |-
+    f9c626615 (row sw-wp-app-states) repaired five states of the menu bar app, for example Stop that turns into a disabled Start while a speed change is under way. The project's deploy installs the Go daemon only. The app on the MacBook is still the build 69e1457 of 27 November, so all five faults are live, and nothing open releases it.
+  what: |-
+    Makefile: app-release, verify-app, install-macbook. No source changes.
+  change: |-
+    From a clean master that holds f9c626615 and the row sw-wp-swift-dead: make app-release in the background, make verify-app, then make install-macbook. The last one shows one approval dialog on the MacBook and needs the owner there: ask through ask-human with --need place, once, when the build is ready.
+  acceptance: |-
+    - The version of ~/Applications/WalkingPad.app on the MacBook is a commit for which "git merge-base --is-ancestor f9c626615 <version>" succeeds. The ship quotes both.
+    - make verify-app passes on the installed build. No belt command is sent as proof.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+    After sw-wp-swift-dead, so that one notarization and one dialog cover both.
+  not: |-
+    A change of project.yaml's deploy step.
