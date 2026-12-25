@@ -29,7 +29,7 @@ status_file() { # <belt_state>
   echo "file://$TMP/$1.json"
 }
 
-for state in active starting stopping "unknown(3)"; do
+for state in active starting stopping "unknown(3)" unknown; do
   expect "refuses $state" 1 "\"$state\"" "" "$(status_file "$state")"
 done
 for state in stopped standby; do

@@ -27,8 +27,9 @@ func TestStatusProvider_RoundTrip(t *testing.T) {
 	if got := sp.DeviceInfo(); got.Address != "addr-1" {
 		t.Errorf("device addr after connect: %q", got.Address)
 	}
-	if _, _, c := sp.LastFrame(); !c {
-		t.Error("expected connected=true")
+	frame, ts, connected = sp.LastFrame()
+	if !connected || !ts.IsZero() || frame != (ble.Status{State: ble.BeltUnknown}) {
+		t.Errorf("before the first frame: connected=%v ts=%v frame=%+v", connected, ts, frame)
 	}
 
 	// Observe a frame.
@@ -47,6 +48,17 @@ func TestStatusProvider_RoundTrip(t *testing.T) {
 	}
 	if frame.SpeedKmh != 4.5 {
 		t.Errorf("last frame should survive disconnect: %+v", frame)
+	}
+
+	// A reconnect withholds it until the new connection's first frame, and a
+	// drop before that frame brings it back.
+	sp.markConnected("addr-1")
+	if frame, _, _ = sp.LastFrame(); frame != (ble.Status{State: ble.BeltUnknown}) {
+		t.Errorf("after reconnect: %+v", frame)
+	}
+	sp.markDisconnected()
+	if frame, ts, _ = sp.LastFrame(); frame.SpeedKmh != 4.5 || !ts.Equal(now) {
+		t.Errorf("last frame should survive a connection without a frame: ts=%v frame=%+v", ts, frame)
 	}
 }
 

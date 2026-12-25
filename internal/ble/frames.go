@@ -55,6 +55,10 @@ const (
 	BeltStarting3 BeltState = 9 // start press; first frame of 3-2-1 ramp
 	BeltStarting2 BeltState = 8 // 2nd ramp frame
 	BeltStarting1 BeltState = 7 // 3rd ramp frame; next frame is BeltActive
+
+	// BeltUnknown is the host's own value, a byte the pad never sends: the link
+	// is up, but no status frame of this connection has arrived yet.
+	BeltUnknown BeltState = 0xFF
 )
 
 func (s BeltState) String() string {
@@ -69,6 +73,8 @@ func (s BeltState) String() string {
 		return "standby"
 	case BeltStarting1, BeltStarting2, BeltStarting3:
 		return "starting"
+	case BeltUnknown:
+		return "unknown"
 	default:
 		return fmt.Sprintf("unknown(%d)", uint8(s))
 	}

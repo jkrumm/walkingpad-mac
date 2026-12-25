@@ -8,6 +8,7 @@ import Testing
     ("status-standby", PadPhase.standby),
     ("status-stopped", .standby),
     ("status-unknown", .standby),
+    ("status-no-frame", .standby),
     ("status-current-session", .standby),
     ("status-starting", .starting),
     ("status-active", .active),

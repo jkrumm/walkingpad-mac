@@ -268,6 +268,8 @@ The remote listener exists for the tailnet door: the mini's Caddy terminates TLS
 
 `samples` is a small ring of the last ~60 s — used by the menu-bar sparkline.
 
+After a connect, until the pad's first status frame arrives (about a second), `connected` is true and `belt_state` is `"unknown"`. `mode`, `speed_kmh` and `observed_at` are left out, because the previous connection's frame says nothing about the belt now. `/start` and `/speed` answer `503` and send nothing in that time, and also while the pad is not connected; `/stop` is always sent. A state byte the host does not know reads `"unknown(<byte>)"` instead. Golden file: `contracts/fixtures/status-no-frame.json`.
+
 `adapter_error` (string, omitted when empty) appears only while `connected` is false and the host's Bluetooth adapter is the reason: off, not authorized, or still powering on. It holds the CoreBluetooth cause, and the daemon keeps retrying the adapter without a restart.
 
 ## macOS Bluetooth permission and deployment

@@ -132,9 +132,15 @@ func (c *controller) startAtSpeed(ctx context.Context, speedKmh float64) error {
 // ensureRunning switches to manual mode and starts the belt unless it is
 // already ACTIVE or mid-ramp. Re-sending the start frame to a running P1 halts
 // it (docs/protocol.md §8, POST /start), so the state check is load-bearing, not an
-// optimization.
+// optimization. For the same reason it sends nothing and returns
+// api.ErrControllerUnavailable while the state is not known: no link, or no
+// frame of this connection yet.
 func (c *controller) ensureRunning(stopped <-chan struct{}) error {
-	if state, connected := c.currentState(); connected && (state == ble.BeltActive || state.IsStarting()) {
+	state, connected := c.currentState()
+	if !connected || state == ble.BeltUnknown {
+		return api.ErrControllerUnavailable
+	}
+	if state == ble.BeltActive || state.IsStarting() {
 		return nil
 	}
 	modeFrame, err := ble.EncodeSetMode(ble.ModeManual)

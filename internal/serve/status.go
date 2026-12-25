@@ -19,6 +19,7 @@ type statusProvider struct {
 	frame     ble.Status
 	observed  time.Time
 	connected bool
+	awaiting  bool // connected, but no frame of this connection has arrived yet
 	address   string
 	name      string
 	adapter   string // why the adapter is unusable; empty when it works
@@ -37,13 +38,17 @@ func (s *statusProvider) observe(frame ble.Status, ts time.Time) {
 	defer s.mu.Unlock()
 	s.frame = frame
 	s.observed = ts
+	s.awaiting = false
 }
 
-// markConnected stamps the address bound by ble.Link.
+// markConnected stamps the address bound by ble.Link. The stored frame belongs
+// to an earlier connection (or is empty), so LastFrame withholds it until the
+// first frame of this one: the belt may have started or stopped in between.
 func (s *statusProvider) markConnected(addr string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.connected = true
+	s.awaiting = true
 	s.address = addr
 }
 
@@ -84,10 +89,14 @@ func adapterReason(err error) string {
 	return msg
 }
 
-// LastFrame implements api.StatusProvider.
+// LastFrame implements api.StatusProvider. Between a connect and the first
+// frame it reports only ble.BeltUnknown, with a zero time.
 func (s *statusProvider) LastFrame() (ble.Status, time.Time, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.connected && s.awaiting {
+		return ble.Status{State: ble.BeltUnknown}, time.Time{}, true
+	}
 	return s.frame, s.observed, s.connected
 }
 

@@ -35,7 +35,10 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		resp.AdapterError = s.deps.Status.AdapterError()
 	}
 	if connected {
+		// Always set: the deploy guard reads a missing belt_state as safe.
 		resp.BeltState = frame.State.String()
+	}
+	if connected && frame.State != ble.BeltUnknown {
 		resp.Mode = frame.Mode.String()
 		resp.SpeedKmh = frame.SpeedKmh
 		if !observedAt.IsZero() {

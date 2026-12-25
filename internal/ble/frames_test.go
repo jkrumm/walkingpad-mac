@@ -177,6 +177,7 @@ func TestBeltState_Helpers(t *testing.T) {
 		{BeltStarting2, true, false},
 		{BeltStarting3, true, false},
 		{BeltState(99), false, false}, // unknown bytes fall through cleanly
+		{BeltUnknown, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.state.String(), func(t *testing.T) {

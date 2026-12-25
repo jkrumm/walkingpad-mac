@@ -25,6 +25,7 @@ import Testing
       "status-stopping": Status.self,
       "status-standby": Status.self,
       "status-unknown": Status.self,
+      "status-no-frame": Status.self,
       "status-current-session": Status.self,
       "error-bad-request": APIErrorBody.self,
       "error-not-found": APIErrorBody.self,
@@ -52,6 +53,7 @@ import Testing
     ("status-stopping", .stopping),
     ("status-standby", .standby),
     ("status-unknown", .unknown("unknown(1)")),
+    ("status-no-frame", .unknown("unknown")),
   ])
   func beltStates(name: String, state: BeltState) throws {
     let status = try Fixtures.decode(Status.self, name)
@@ -63,6 +65,11 @@ import Testing
     let status = try Fixtures.decode(Status.self, "status-disconnected")
     #expect(!status.connected)
     #expect(status.beltState == nil && status.mode == nil && status.speedKmh == nil)
+  }
+
+  @Test func statusBeforeTheFirstFrameHasOnlyTheBeltState() throws {
+    let status = try Fixtures.decode(Status.self, "status-no-frame")
+    #expect(status.mode == nil && status.speedKmh == nil && status.observedAt == nil)
   }
 
   @Test func currentSessionDecodes() throws {

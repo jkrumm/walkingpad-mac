@@ -63,6 +63,14 @@ func TestContractFixtures(t *testing.T) {
 		statusCase("status-stopping", ble.BeltStopping, ble.ModeManual, 1.2),
 		statusCase("status-standby", ble.BeltStandby, ble.ModeStandby, 0),
 		statusCase("status-unknown", ble.BeltState(1), ble.ModeAuto, 0),
+		{
+			name: "status-no-frame", method: "GET", path: "/status", status: 200,
+			setup: func(_ *testing.T, r *rig) {
+				r.status.connected = true
+				r.status.frame = ble.Status{State: ble.BeltUnknown}
+				r.status.dev = DeviceInfo{Name: "WalkingPad", Address: "00000000-0000-0000-0000-000000000001"}
+			},
+		},
 		{name: "status-current-session", method: "GET", path: "/status", status: 200, setup: seedCurrentSession},
 		{name: "sessions", method: "GET", path: "/sessions", status: 200, setup: seedClosedSessions},
 		{name: "sessions-empty", method: "GET", path: "/sessions?limit=3", status: 200},

@@ -25,7 +25,8 @@ type Controller interface {
 type StatusProvider interface {
 	// LastFrame returns the most recent decoded frame, when it arrived, and
 	// whether the BLE link is currently connected. observedAt is the zero
-	// time when no frame has been received yet.
+	// time when no frame has been received yet. While connected without a frame
+	// of this connection, the frame carries only the state ble.BeltUnknown.
 	LastFrame() (frame ble.Status, observedAt time.Time, connected bool)
 	// DeviceInfo returns metadata about the bound peripheral, if any.
 	DeviceInfo() DeviceInfo
