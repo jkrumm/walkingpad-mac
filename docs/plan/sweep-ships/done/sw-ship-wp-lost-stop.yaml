@@ -3,6 +3,8 @@ kind: bug
 prio: 35
 paths:
   - internal/ble/client.go
+issue: 11108
+outcome: done
 facts:
   why: |-
     610e37996 (row sw-wp-ble-faults) reports a write that was tried and failed. A frame still in the queue, or waiting out the 700 ms gap, is dropped without a word when the link ends, although the caller got a success. A stop pressed up to half a second after a poll can be lost that way when the watchdog ends the link; the line that does appear does not name its frame. A second reader confirmed it by walking the code. Re-check each line before acting.
