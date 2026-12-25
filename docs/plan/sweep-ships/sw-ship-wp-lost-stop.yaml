@@ -1,0 +1,19 @@
+title: "A stop that was never sent because the link ended stands in the log"
+kind: bug
+prio: 35
+paths:
+  - internal/ble/client.go
+facts:
+  why: |-
+    610e37996 (row sw-wp-ble-faults) reports a write that was tried and failed. A frame still in the queue, or waiting out the 700 ms gap, is dropped without a word when the link ends, although the caller got a success. A stop pressed up to half a second after a poll can be lost that way when the watchdog ends the link; the line that does appear does not name its frame. A second reader confirmed it by walking the code. Re-check each line before acting.
+  what: |-
+    internal/ble/client.go:368-393 (writeLoop), internal/ble/link.go:200 (Send), internal/serve/controller.go:95 (for reading).
+  change: |-
+    On both ways out of writeLoop by its context report the frame in hand and a drain of the queue that does not block through onErr, as a write error with the cause "link ended". Skip poll frames. Do not try again. Every write error names its frame.
+  acceptance: |-
+    - New test, red before: write one frame, queue a stop inside the gap, cancel: one error that names the stop, and none for a queued poll.
+    - make check-fast passes. No command to the real belt.
+  decided: |-
+    The sweep's: the smallest change that closes the fault.
+  not: |-
+    A write the system accepted on a dead link: it stays unreported, and the Issue says so.
