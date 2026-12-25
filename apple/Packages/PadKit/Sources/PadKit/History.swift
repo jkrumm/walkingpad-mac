@@ -186,11 +186,12 @@ public final class HistoryStore {
     }
   }
 
-  /// The next page of older sessions.
+  /// The next page of older sessions. Not during a reload: its answer replaces the list, so a
+  /// page read after the old last session would leave a gap.
   public func loadMore() async {
-    guard canLoadMore, !isLoadingMore, let client = client(), let last = sessions.last else {
-      return
-    }
+    guard load == .loaded, canLoadMore, !isLoadingMore, let client = client(),
+      let last = sessions.last
+    else { return }
     isLoadingMore = true
     moreError = nil
     let asked = generation

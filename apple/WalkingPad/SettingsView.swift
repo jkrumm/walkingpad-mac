@@ -70,6 +70,12 @@ struct SettingsView: View {
       }
     }
     .formStyle(.grouped)
+    // Both: the window may appear while the app stays active, or be left open across a switch.
+    .onAppear { model.refreshLoginItem() }
+    .onReceive(
+      NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification),
+      perform: { _ in model.refreshLoginItem() }
+    )
     .frame(width: 460)
     .fixedSize(horizontal: false, vertical: true)
   }

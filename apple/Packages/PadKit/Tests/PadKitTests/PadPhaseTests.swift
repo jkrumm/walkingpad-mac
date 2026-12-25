@@ -47,6 +47,11 @@ import Testing
     #expect(PadPhase(error: error) == .hostUnreachable(reason))
   }
 
+  @Test func aMissingHostPointsToSettings() {
+    #expect(
+      PadPhase.describe(PadError.notConfigured) == "No host is set. Enter its URL in Settings")
+  }
+
   @Test func cancellationIsNotAFailure() {
     #expect(PadPhase.isCancellation(CancellationError()))
     #expect(PadPhase.isCancellation(URLError(.cancelled)))

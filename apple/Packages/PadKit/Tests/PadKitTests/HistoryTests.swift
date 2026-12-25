@@ -10,6 +10,8 @@ final class HistoryHost: HTTPTransport, Sendable {
     var routes: [String: String] = [:]
     var failure: URLError.Code?
     var requests: [String] = []
+    var holdFirstPage = false
+    var holds: [CheckedContinuation<Void, Never>] = []
   }
 
   private let state = Mutex(State())
@@ -18,13 +20,32 @@ final class HistoryHost: HTTPTransport, Sendable {
 
   var requests: [String] { state.withLock { $0.requests } }
   func fail(_ code: URLError.Code) { state.withLock { $0.failure = code } }
+  var held: Int { state.withLock { $0.holds.count } }
+
+  /// The first page of `/sessions`, the one a reload asks for, waits until `release()`.
+  func holdFirstPage() { state.withLock { $0.holdFirstPage = true } }
+
+  func release() {
+    let holds = state.withLock { state in
+      state.holdFirstPage = false
+      defer { state.holds = [] }
+      return state.holds
+    }
+    for hold in holds { hold.resume() }
+  }
 
   func data(for request: URLRequest) async throws -> (Data, URLResponse) {
     let url = try #require(request.url)
     let path = url.path(percentEncoded: false)
-    let (failure, fixture) = state.withLock { state in
+    let firstPage = path == "/sessions" && url.query()?.contains("before=") != true
+    let (failure, fixture, hold) = state.withLock { state in
       state.requests.append(path + (url.query().map { "?" + $0 } ?? ""))
-      return (state.failure, state.routes[path])
+      return (state.failure, state.routes[path], state.holdFirstPage && firstPage)
+    }
+    if hold {
+      await withCheckedContinuation { continuation in
+        state.withLock { $0.holds.append(continuation) }
+      }
     }
     if let failure { throw URLError(failure) }
     let name = try #require(fixture, "no route for \(path)")
@@ -148,6 +169,21 @@ enum HistoryClock {
     #expect(!history.canLoadMore)
     #expect(
       host.requests.contains { $0.hasPrefix("/sessions?limit=3&before=2026-05-17T13:22:11Z") })
+  }
+
+  @Test func loadMoreDuringAReloadAsksForNothing() async {
+    let host = HistoryHost(Self.populated)
+    let history = store(host, pageSize: 3)
+    await history.reload()
+    host.holdFirstPage()
+    let reload = Task { await history.reload() }
+    while host.held == 0 { await Task.yield() }
+    await history.loadMore()
+    #expect(!host.requests.contains { $0.contains("before=") })
+    host.release()
+    await reload.value
+    #expect(history.sessions.count == 3)
+    #expect(history.canLoadMore)
   }
 
   @Test func aShortPageEndsPaging() async {

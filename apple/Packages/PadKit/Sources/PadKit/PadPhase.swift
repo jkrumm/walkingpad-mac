@@ -90,6 +90,8 @@ public enum PadPhase: Equatable, Sendable {
     switch error {
     case PadError.http(let status, let message):
       return message.map { "HTTP \(status): \($0)" } ?? "HTTP \(status)"
+    case PadError.notConfigured:
+      return "No host is set. Enter its URL in Settings"
     case PadError.notHTTP:
       return "Not an HTTP answer"
     case let urlError as URLError:

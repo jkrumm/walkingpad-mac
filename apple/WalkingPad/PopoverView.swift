@@ -189,7 +189,7 @@ private struct ControlPanel: View {
       progress("Starting — the belt ramps up")
     } else if store.command == .stop || store.phase == .stopping {
       progress("Stopping")
-    } else if store.canStop {
+    } else if store.phase == .starting || store.phase == .active {
       Button(role: .destructive) {
         Task { await store.stop() }
       } label: {
@@ -197,6 +197,7 @@ private struct ControlPanel: View {
       }
       .buttonStyle(.borderedProminent)
       .tint(.red)
+      .disabled(!store.canStop)
       .keyboardShortcut(.space, modifiers: [])
     } else {
       Button {

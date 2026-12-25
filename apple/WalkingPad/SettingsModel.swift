@@ -106,8 +106,11 @@ final class SettingsModel {
       guard !Task.isCancelled else { return }
       do {
         try await store.saveStartSpeedOnPad(speed)
+        // A newer speed superseded this save: its note is the one to show.
+        guard !Task.isCancelled else { return }
         self?.startSpeedNote = "Saved on the pad."
       } catch {
+        guard !Task.isCancelled else { return }
         self?.startSpeedNote = "Not saved on the pad: \(PadPhase.describe(error))."
       }
     }
@@ -121,6 +124,15 @@ final class SettingsModel {
       menuBarValues.remove(value)
     }
     preferences.menuBarValues = menuBarValues
+  }
+
+  /// The user can change the login item in System Settings while the app runs. An error from
+  /// an earlier try goes once the state has moved on.
+  func refreshLoginItem() {
+    let state = loginItems.state()
+    guard state != loginItem else { return }
+    loginItem = state
+    loginItemError = nil
   }
 
   /// Always tries: macOS answers `notFound` for an app that has not registered yet, so the state
