@@ -4,6 +4,8 @@ prio: 35
 paths:
   - internal/sync/live.go
   - internal/sync/worker.go
+issue: 11062
+outcome: done
 facts:
   why: |-
     Argo's Walking Pad page re-reads its figures once, when the live snapshot goes from a walk to none (argo 610a48d53, row sw-argo-api-feeds). The daemon clears that snapshot at its next 1 s tick after the close, but uploads the closed session from another worker that wakes every 60 s. So the page re-reads too early on nearly every walk and keeps the old week, totals and history. The daemon's log shows 8 pairs of close and upload with 57, 55, 48, 5, 52, 3, 58 and 34 s between them. A second reader confirmed it by walking the code in both repos. Re-check each line before acting.
