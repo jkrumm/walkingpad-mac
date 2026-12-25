@@ -1,8 +1,10 @@
 title: "A restart or an upload in the middle of a reopened walk loses no distance"
 kind: bug
 prio: 20
-after: [sw-wp-reconcile]
-seat: {tier: opus, effort: medium, why: "Seat: opus because the totals follow from counters, restarts and pauses at once"}
+after: [ sw-wp-reconcile ]
+seat: { tier: opus, effort: medium, why: "Seat: opus because the totals follow from counters, restarts and pauses at once" }
+issue: 10958
+outcome: done
 facts:
   why: |-
     A walk that is reopened after a short break keeps the totals of its first close. A restart before the next close counts from there and drops what was walked since. An upload that ends after the reopening marks the longer walk as sent, so Argo keeps the short one.
