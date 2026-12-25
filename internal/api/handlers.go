@@ -226,9 +226,14 @@ func (s *Server) handleSummary(w http.ResponseWriter, r *http.Request) {
 	if p == "" {
 		p = store.PeriodToday
 	}
+	if !p.Valid() {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown period %q", p))
+		return
+	}
 	sum, err := s.deps.Store.Summary(r.Context(), p, time.Now())
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		s.deps.Logger.ErrorContext(r.Context(), "api.summary_failed", "period", string(p), "err", err)
+		writeError(w, http.StatusInternalServerError, "summary failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, summaryResponse{

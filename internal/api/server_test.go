@@ -563,6 +563,9 @@ func TestListSessions_LimitAndBefore(t *testing.T) {
 	}
 
 	// Bad limit.
+	if c, _ := r.do(t, "GET", "/sessions?limit=0", nil); c != 400 {
+		t.Errorf("zero limit: status = %d, want 400", c)
+	}
 	if c, _ := r.do(t, "GET", "/sessions?limit=nope", nil); c != 400 {
 		t.Errorf("bad limit: status = %d, want 400", c)
 	}
@@ -619,6 +622,20 @@ func TestSummary_UnknownPeriodRejected(t *testing.T) {
 	code, body := r.do(t, "GET", "/summary?period=year", nil)
 	if code != 400 {
 		t.Errorf("unknown period: status = %d body=%s", code, body)
+	}
+}
+
+func TestSummary_StoreFailure(t *testing.T) {
+	r := newRig(t, "")
+	if err := r.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	code, body := r.do(t, "GET", "/summary?period=all", nil)
+	if code != 500 {
+		t.Fatalf("status = %d body=%s, want 500", code, body)
+	}
+	if strings.Contains(string(body), "database") || strings.Contains(string(body), "sql") {
+		t.Errorf("body leaks the store error: %s", body)
 	}
 }
 

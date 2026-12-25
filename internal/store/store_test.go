@@ -305,6 +305,26 @@ func TestLastSample_NewestOverAllSessions(t *testing.T) {
 	}
 }
 
+func TestListSessions_PageCeiling(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	base := time.Date(2026, 5, 17, 12, 0, 0, 0, time.UTC)
+	for i := range 501 {
+		if _, err := s.OpenSession(ctx, "u"+strconv.Itoa(i), base.Add(time.Duration(i)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for limit, want := range map[int]int{1000: 500, 501: 500, 500: 500, 0: 50} {
+		got, err := s.ListSessions(ctx, limit, time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != want {
+			t.Errorf("limit %d returned %d, want %d", limit, len(got), want)
+		}
+	}
+}
+
 func TestListSessions_OrderAndCursor(t *testing.T) {
 	ctx := context.Background()
 	s := openTest(t)

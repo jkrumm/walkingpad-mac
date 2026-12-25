@@ -220,9 +220,9 @@ The remote listener exists for the tailnet door: the mini's Caddy terminates TLS
 | `POST /stop` | — | `{"ok":true}` | `set_speed(0)`. Also cancels every `/start` and `/speed` request still in progress: each answers `409` with `cancelled by a stop` and sends nothing after the stop. After a stop during the ramp the belt may still start at the pad's own start speed, because the P1 drops a set-speed before ACTIVE. |
 | `POST /speed` | `{"speed_kmh":4.0}` | `{"ok":true}` | 0.5–6.0 inclusive; rounded to 0.1. Same start-then-bump rule as /start: from a STOPPED belt it starts the belt, waits for ACTIVE, then applies the speed rather than silently dropping the frame. |
 | `POST /pref/start-speed` | `{"speed_kmh":2.0}` | `{"ok":true}` | Writes PREFS_START_SPEED. |
-| `GET /sessions` | — | `{"sessions":[…]}` | Paginated: `?limit=` `?before=`. |
+| `GET /sessions` | — | `{"sessions":[…]}` | Paginated: `?limit=` `?before=`. `limit` defaults to 50; values above 500 are clamped to 500; values below 1 return 400. |
 | `GET /sessions/:uuid` | — | full session + samples | |
-| `GET /summary?period=today\|week\|month\|all` | — | aggregates | For totals views. |
+| `GET /summary?period=today\|week\|month\|all` | — | aggregates | For totals views. An unknown `period` returns 400; a database fault returns 500. |
 | `GET /summary/days?from=YYYY-MM-DD&to=YYYY-MM-DD` | — | one total per calendar day | For the app's History chart. See below. |
 | `POST /sync/argo` | — | `{"synced":N,"failed":M}` | Manual trigger (otherwise every 60 s, and as soon as the live push sees a session close, before it reports `ended`). |
 

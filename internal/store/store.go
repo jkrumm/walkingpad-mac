@@ -149,6 +149,12 @@ const (
 	PeriodAll   Period = "all"
 )
 
+// Valid reports whether p is a window Summary knows.
+func (p Period) Valid() bool {
+	_, ok := periodSince(p, time.Time{})
+	return ok
+}
+
 // ErrNotFound is returned when a typed lookup misses.
 var ErrNotFound = errors.New("not found")
 
@@ -321,11 +327,18 @@ func (s *Store) GetSession(ctx context.Context, uuid string) (Session, []Sample,
 	return sess, samples, nil
 }
 
+// maxSessionsPage is the ceiling of one ListSessions page.
+const maxSessionsPage = 500
+
 // ListSessions returns up to limit sessions ordered newest-first. If before is
 // non-zero, only sessions with started_at < before are returned (cursor pagination).
 func (s *Store) ListSessions(ctx context.Context, limit int, before time.Time) ([]Session, error) {
-	if limit <= 0 || limit > 500 {
+	switch {
+	case limit <= 0:
 		limit = 50
+	case limit > maxSessionsPage:
+		// A silently shorter page reads to a client as the end of the list.
+		limit = maxSessionsPage
 	}
 	q := sessionSelect + " ORDER BY started_at DESC LIMIT ?"
 	args := []any{limit}
