@@ -146,7 +146,13 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, version strin
 				log.Error("session.ingest", "err", err)
 			}
 		},
-		OnError:        func(err error) { log.Warn("ble.decode", "err", err) },
+		OnError: func(err error) {
+			if errors.Is(err, ble.ErrWrite) {
+				log.Warn("ble.write_failed", "err", err)
+				return
+			}
+			log.Warn("ble.decode", "err", err)
+		},
 		OnAdapterState: statusProv.setAdapterState,
 		OnConnect: func(addr string) {
 			statusProv.markConnected(addr)

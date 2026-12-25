@@ -91,6 +91,9 @@ func quietLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelError}))
 }
 
+// fastBackoff replaces the production schedule so retry tests do not sleep it.
+func fastBackoff(int) time.Duration { return 5 * time.Millisecond }
+
 // waitUntil polls cond every 5ms up to timeout. Returns true if cond became true.
 func waitUntil(timeout time.Duration, cond func() bool) bool {
 	deadline := time.Now().Add(timeout)
@@ -157,18 +160,16 @@ func TestLink_DialFailureRetries(t *testing.T) {
 		OnStatus:     func(_ Status) {},
 	}).WithDialer(dialer)
 
-	// Patch the backoff schedule for tests by using addresses that fail fast.
-	// We can't override Backoff() per-link, so just wait long enough to cross
-	// the 1s + 2s = 3s expected waits for two retries. Use a hard ceiling of
-	// 6s to leave generous margin.
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	link.backoff = fastBackoff
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 
 	done := make(chan struct{})
 	go func() { _ = link.Run(ctx); close(done) }()
 	defer func() { <-done }()
 
-	if !waitUntil(5*time.Second, link.Connected) {
+	if !waitUntil(500*time.Millisecond, link.Connected) {
 		t.Fatalf("link never recovered; dialCalls=%d", dialer.dialCalls.Load())
 	}
 	// Two failed dials + the successful one.
@@ -189,6 +190,7 @@ func TestLink_WatchdogTriggersReconnect(t *testing.T) {
 		OnStatus:     func(_ Status) {},
 		OnDisconnect: func(_ string, _ error) { disconnects.Add(1) },
 	}).WithDialer(dialer)
+	link.backoff = fastBackoff
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -205,8 +207,8 @@ func TestLink_WatchdogTriggersReconnect(t *testing.T) {
 	firstClient := dialer.current.Load()
 
 	// Don't deliver any frames → watchdog should fire and reconnect attempt #1
-	// begins. After 1 s backoff a second dial occurs.
-	if !waitUntil(2*time.Second, func() bool { return dialer.dialCalls.Load() >= 2 }) {
+	// begins. After the backoff a second dial occurs.
+	if !waitUntil(500*time.Millisecond, func() bool { return dialer.dialCalls.Load() >= 2 }) {
 		t.Fatalf("watchdog did not trigger reconnect; dialCalls=%d", dialer.dialCalls.Load())
 	}
 	if disconnects.Load() < 1 {

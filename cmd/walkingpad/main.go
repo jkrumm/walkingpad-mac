@@ -11,6 +11,7 @@ package main
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -215,6 +216,10 @@ func runConnect(ctx context.Context, args []string) int {
 		_, _ = fmt.Fprintln(os.Stdout, line)
 	}
 	onErr := func(err error) {
+		if errors.Is(err, ble.ErrWrite) {
+			fmt.Fprintf(os.Stderr, "write error: %v\n", err)
+			return
+		}
 		mu.Lock()
 		decodeErrs++
 		mu.Unlock()

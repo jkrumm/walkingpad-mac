@@ -98,6 +98,7 @@ func TestLink_ClearsAdapterStateWhenOnlyThePadIsMissing(t *testing.T) {
 			states = append(states, err)
 		},
 	}).WithDialer(dialer)
+	link.backoff = fastBackoff
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -105,7 +106,7 @@ func TestLink_ClearsAdapterStateWhenOnlyThePadIsMissing(t *testing.T) {
 	defer func() { cancel(); <-done }()
 
 	// Enable fails once (adapter error), then works while the pad is still off.
-	if !waitUntil(3*time.Second, func() bool {
+	if !waitUntil(500*time.Millisecond, func() bool {
 		mu.Lock()
 		defer mu.Unlock()
 		return len(states) >= 2
@@ -139,6 +140,7 @@ func TestLink_ConnectsAfterAdapterEnableRecovers(t *testing.T) {
 			states = append(states, err)
 		},
 	}).WithDialer(dialer)
+	link.backoff = fastBackoff
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -146,7 +148,7 @@ func TestLink_ConnectsAfterAdapterEnableRecovers(t *testing.T) {
 	defer func() { cancel(); <-done }()
 
 	// First resolve fails (enable #1), Backoff(1) = 1 s, then enable #2 works.
-	if !waitUntil(3*time.Second, link.Connected) {
+	if !waitUntil(500*time.Millisecond, link.Connected) {
 		t.Fatalf("link never connected after the adapter recovered; enable calls=%d", enableCalls.Load())
 	}
 	mu.Lock()
@@ -154,4 +156,66 @@ func TestLink_ConnectsAfterAdapterEnableRecovers(t *testing.T) {
 	if len(states) < 2 || !errors.Is(states[0], ErrAdapterNotReady) || states[len(states)-1] != nil {
 		t.Errorf("adapter state callbacks = %v, want [ErrAdapterNotReady ... nil]", states)
 	}
+}
+
+// startWriteLoop runs a writeLoop whose every write fails and returns the
+// client plus a channel of the frames handed to write.
+func startWriteLoop(t *testing.T, onErr ErrorHandler) (*Client, <-chan []byte) {
+	t.Helper()
+	c := &Client{writeCh: make(chan []byte, 16)}
+	written := make(chan []byte, 16)
+	ctx, cancel := context.WithCancel(context.Background())
+	c.wg.Add(1)
+	go c.writeLoop(ctx, func(b []byte) (int, error) {
+		written <- b
+		return 0, errWriteCause
+	}, onErr)
+	t.Cleanup(func() { cancel(); c.wg.Wait() })
+	return c, written
+}
+
+var errWriteCause = errors.New("peripheral gone")
+
+func receive[T any](t *testing.T, ch <-chan T) T {
+	t.Helper()
+	select {
+	case v := <-ch:
+		return v
+	case <-time.After(2 * MinWriteGap):
+		t.Fatal("timed out")
+		panic("unreachable")
+	}
+}
+
+func TestWriteLoop_FailedWriteReachesOnErr(t *testing.T) {
+	got := make(chan error, 1)
+	c, _ := startWriteLoop(t, func(err error) { got <- err })
+	c.Write([]byte{1})
+
+	err := receive(t, got)
+	if !errors.Is(err, ErrWrite) || !errors.Is(err, errWriteCause) {
+		t.Errorf("err = %v, want ErrWrite wrapping the cause", err)
+	}
+}
+
+func TestWriteLoop_BlockedOnErrDoesNotHoldUpNextFrame(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	c, written := startWriteLoop(t, func(error) { <-release })
+	c.Write([]byte{1})
+	c.Write([]byte{2})
+
+	receive(t, written)
+	if b := receive(t, written); b[0] != 2 {
+		t.Errorf("second frame = %v", b)
+	}
+}
+
+func TestWriteLoop_NilOnErr(t *testing.T) {
+	c, written := startWriteLoop(t, nil)
+	c.Write([]byte{1})
+	c.Write([]byte{2})
+
+	receive(t, written)
+	receive(t, written)
 }

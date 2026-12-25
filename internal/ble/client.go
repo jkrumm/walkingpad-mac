@@ -207,9 +207,14 @@ func matchesLocalName(name string) bool {
 // Implementations should not block; the BLE notification thread is the caller.
 type StatusHandler func(Status)
 
-// ErrorHandler is invoked on decode errors. The caller's goroutine is the BLE
-// notification thread — keep it short.
+// ErrorHandler is invoked on decode errors, from the BLE notification thread
+// (keep it short), and on failed writes (errors.Is ErrWrite), from a goroutine
+// of its own.
 type ErrorHandler func(error)
+
+// ErrWrite wraps a command frame that could not be written to the pad. The
+// frame is dropped, not retried.
+var ErrWrite = errors.New("ble: write failed")
 
 // Client is a connected WalkingPad. It owns the BLE device handle plus a
 // single goroutine that serialises writes and enforces MinWriteGap. There is
@@ -230,8 +235,8 @@ type Client struct {
 // rate-limited writer goroutine.
 //
 // onStatus is called for every successfully decoded frame; onErr (may be nil)
-// is called on decode failures so callers can count drops. Both run on the
-// BLE notification thread — do not block.
+// is called on decode failures and failed writes, see ErrorHandler. onStatus and
+// decode failures run on the BLE notification thread — do not block.
 //
 // The returned Client must be Disconnect()ed to release the BLE slot.
 func Connect(ctx context.Context, addr string, onStatus StatusHandler, onErr ErrorHandler) (*Client, error) {
@@ -250,6 +255,11 @@ func Connect(ctx context.Context, addr string, onStatus StatusHandler, onErr Err
 	device, err := adapter.Connect(devAddr, bluetooth.ConnectionParams{})
 	if err != nil {
 		return nil, fmt.Errorf("ble: connect %s: %w", addr, err)
+	}
+	// On a failed connect CoreBluetooth makes the library return a zero Device
+	// with a nil error; any call on it panics.
+	if device.Address == (bluetooth.Address{}) {
+		return nil, fmt.Errorf("ble: connect %s: failed without an error", addr)
 	}
 
 	rx, tx, err := discoverChars(device)
@@ -275,7 +285,7 @@ func Connect(ctx context.Context, addr string, onStatus StatusHandler, onErr Err
 	loopCtx, cancel := context.WithCancel(ctx)
 	cl.cancel = cancel
 	cl.wg.Add(1)
-	go cl.writeLoop(loopCtx)
+	go cl.writeLoop(loopCtx, tx.WriteWithoutResponse, onErr)
 
 	return cl, nil
 }
@@ -348,8 +358,9 @@ func (c *Client) Write(frame []byte) bool {
 }
 
 // writeLoop drains writeCh, enforcing MinWriteGap between successive
-// WriteWithoutResponse calls. Returns on ctx cancellation.
-func (c *Client) writeLoop(ctx context.Context) {
+// write calls. A failed write goes to onErr (may be nil) without holding up the
+// next frame. Returns on ctx cancellation.
+func (c *Client) writeLoop(ctx context.Context, write func([]byte) (int, error), onErr ErrorHandler) {
 	defer c.wg.Done()
 	var last time.Time
 	for {
@@ -367,10 +378,8 @@ func (c *Client) writeLoop(ctx context.Context) {
 				case <-t.C:
 				}
 			}
-			if _, err := c.tx.WriteWithoutResponse(frame); err != nil {
-				// Surface via the next decode or status — the device drops
-				// bad frames silently anyway. For the POC, swallow.
-				_ = err
+			if _, err := write(frame); err != nil && onErr != nil {
+				go onErr(fmt.Errorf("%w: %w", ErrWrite, err))
 			}
 			last = time.Now()
 		}

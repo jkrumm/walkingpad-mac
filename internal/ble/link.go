@@ -36,7 +36,8 @@ type LinkConfig struct {
 
 	// OnStatus is required: every decoded frame is delivered here.
 	OnStatus StatusHandler
-	// OnError is optional: decode failures are surfaced here.
+	// OnError is optional: decode failures and failed writes (errors.Is
+	// ErrWrite) are surfaced here.
 	OnError ErrorHandler
 	// OnConnect fires after a successful (re)connect. addr is the bound address.
 	OnConnect func(addr string)
@@ -74,6 +75,8 @@ type Link struct {
 	cfg    LinkConfig
 	dialer LinkDialer
 	log    *slog.Logger
+	// backoff is the retry schedule, Backoff outside tests.
+	backoff func(attempt int) time.Duration
 
 	mu        sync.Mutex
 	client    LinkClient
@@ -101,9 +104,10 @@ func NewLink(cfg LinkConfig) *Link {
 		cfg.Logger = slog.Default()
 	}
 	return &Link{
-		cfg:    cfg,
-		dialer: defaultDialer{},
-		log:    cfg.Logger,
+		cfg:     cfg,
+		dialer:  defaultDialer{},
+		log:     cfg.Logger,
+		backoff: Backoff,
 	}
 }
 
@@ -151,7 +155,7 @@ func (l *Link) Run(ctx context.Context) error {
 		}
 		if err != nil {
 			attempt++
-			wait := Backoff(attempt)
+			wait := l.backoff(attempt)
 			l.log.Warn("ble.resolve_failed", "err", err, "attempt", attempt, "retry_in", wait)
 			if !sleepCtx(ctx, wait) {
 				return nil
@@ -164,7 +168,7 @@ func (l *Link) Run(ctx context.Context) error {
 		l.reportAdapter(err)
 		if err != nil {
 			attempt++
-			wait := Backoff(attempt)
+			wait := l.backoff(attempt)
 			l.log.Warn("ble.dial_failed", "addr", addr, "err", err, "attempt", attempt, "retry_in", wait)
 			if !sleepCtx(ctx, wait) {
 				return nil
@@ -207,7 +211,7 @@ func (l *Link) Run(ctx context.Context) error {
 		// Backoff before next attempt unless the link died healthy (it didn't,
 		// or we'd have returned via ctx.Err above).
 		attempt++
-		wait := Backoff(attempt)
+		wait := l.backoff(attempt)
 		l.log.Info("ble.reconnect_scheduled", "in", wait, "attempt", attempt)
 		if !sleepCtx(ctx, wait) {
 			return nil
