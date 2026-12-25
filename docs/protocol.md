@@ -223,7 +223,7 @@ The remote listener exists for the tailnet door: the mini's Caddy terminates TLS
 | `GET /sessions/:uuid` | — | full session + samples | |
 | `GET /summary?period=today\|week\|month\|all` | — | aggregates | For Raycast home / menu-bar tooltips. |
 | `GET /summary/days?from=YYYY-MM-DD&to=YYYY-MM-DD` | — | one total per calendar day | For the app's History chart. See below. |
-| `POST /sync/argo` | — | `{"synced":N,"failed":M}` | Manual trigger (otherwise nightly + post-session). |
+| `POST /sync/argo` | — | `{"synced":N,"failed":M}` | Manual trigger (otherwise every 60 s, and as soon as the live push sees a session close, before it reports `ended`). |
 
 ### Totals per day (`GET /summary/days`)
 

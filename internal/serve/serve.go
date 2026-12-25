@@ -178,7 +178,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, version strin
 			BaseURL:   cfg.Argo.URL,
 			Token:     cfg.Argo.Token,
 			UserAgent: "walkingpad-mac/" + version,
-		}, mgr, log)
+		}, mgr, syncWorker, log)
 	} else {
 		log.Info("sync.disabled", "reason", "no argo.token set")
 	}

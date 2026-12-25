@@ -7,8 +7,9 @@
 //
 // Push semantics are fire-and-forget: a failed tick is logged at debug and
 // dropped, because the next tick supersedes it within a second anyway. Closed
-// sessions take a different path (worker.go → POST /walking-pad/sessions), so
-// we never duplicate effort or contend with the upload worker.
+// sessions are uploaded by worker.go (POST /walking-pad/sessions). When a session
+// disappears, this worker first runs one of its flushes and only then sends
+// `ended`: argo's page re-reads its totals once, when the live walk goes away.
 
 package sync
 
@@ -29,6 +30,10 @@ import (
 const (
 	defaultLivePushInterval = 1 * time.Second
 	defaultLiveHTTPTimeout  = 3 * time.Second
+	// defaultFlushTimeout bounds the upload that holds back `ended`. No snapshot
+	// is pushed meanwhile, so it stays under argo's 15 s TTL: past that the live
+	// walk expires on its own, ahead of the upload.
+	defaultFlushTimeout = 5 * time.Second
 )
 
 // LiveConfig configures the live-snapshot push loop. Most fields mirror
@@ -38,12 +43,17 @@ type LiveConfig struct {
 	Token        string
 	UserAgent    string
 	PushInterval time.Duration
+	// FlushTimeout bounds the upload run before `ended`. Default 5 s.
+	FlushTimeout time.Duration
 	HTTPClient   *http.Client
 }
 
 func (c *LiveConfig) withDefaults() {
 	if c.PushInterval <= 0 {
 		c.PushInterval = defaultLivePushInterval
+	}
+	if c.FlushTimeout <= 0 {
+		c.FlushTimeout = defaultFlushTimeout
 	}
 	if c.UserAgent == "" {
 		c.UserAgent = "walkingpad-mac"
@@ -59,13 +69,19 @@ type managerAPI interface {
 	CurrentSession() *session.CurrentSessionView
 }
 
+// flusher uploads the closed sessions; *Worker in production.
+type flusher interface {
+	SyncNow(ctx context.Context) (synced, failed int, err error)
+}
+
 // LiveWorker pushes per-tick live snapshots to argo's /walking-pad/live.
 // Construct via NewLiveWorker; safe to spawn one per process. Stops cleanly
 // on ctx cancellation.
 type LiveWorker struct {
-	cfg LiveConfig
-	mgr managerAPI
-	log *slog.Logger
+	cfg     LiveConfig
+	mgr     managerAPI
+	uploads flusher
+	log     *slog.Logger
 
 	// lastPushedUUID is the session uuid we most recently pushed for. When the
 	// in-memory session disappears (Manager.CurrentSession() → nil) we POST one
@@ -77,12 +93,12 @@ type LiveWorker struct {
 // NewLiveWorker wires a LiveWorker. Requires non-empty cfg.BaseURL and
 // cfg.Token; serve.go gates construction on config.SyncEnabled() exactly like
 // the upload worker.
-func NewLiveWorker(cfg LiveConfig, mgr *session.Manager, log *slog.Logger) *LiveWorker {
+func NewLiveWorker(cfg LiveConfig, mgr *session.Manager, uploads *Worker, log *slog.Logger) *LiveWorker {
 	cfg.withDefaults()
 	if log == nil {
 		log = slog.Default()
 	}
-	return &LiveWorker{cfg: cfg, mgr: mgr, log: log.With("component", "live")}
+	return &LiveWorker{cfg: cfg, mgr: mgr, uploads: uploads, log: log.With("component", "live")}
 }
 
 // Run blocks until ctx is cancelled, ticking every PushInterval. Always
@@ -123,10 +139,24 @@ func (w *LiveWorker) tick(ctx context.Context) {
 		w.pushActive(ctx, cur)
 		w.lastPushedUUID = cur.UUID
 	case cur == nil && w.lastPushedUUID != "":
+		w.flushClosed(ctx)
+		if ctx.Err() != nil {
+			return // shutting down: Run sends the tombstone on a fresh context
+		}
 		w.pushEnded(ctx, w.lastPushedUUID)
 		w.lastPushedUUID = ""
 	default:
 		// Idle: nothing to push.
+	}
+}
+
+// flushClosed uploads the session that just closed. A failure is only logged:
+// `ended` goes out regardless and the upload worker retries on its next tick.
+func (w *LiveWorker) flushClosed(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, w.cfg.FlushTimeout)
+	defer cancel()
+	if _, _, err := w.uploads.SyncNow(ctx); err != nil {
+		w.log.Warn("live.flush_failed", "err", err)
 	}
 }
 

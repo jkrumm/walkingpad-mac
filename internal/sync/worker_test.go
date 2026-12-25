@@ -151,7 +151,8 @@ func newWorker(t *testing.T, st storeAPI, srv *httptest.Server) *Worker {
 			HTTPClient: srv.Client(),
 			UserAgent:  "walkingpad-test",
 		},
-		st: st,
+		st:   st,
+		turn: make(chan struct{}, 1),
 	}
 	w.cfg.withDefaults()
 	w.log = newDiscardLogger()

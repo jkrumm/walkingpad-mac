@@ -110,7 +110,7 @@ func newTestLiveWorker(t *testing.T, mgr managerAPI, baseURL string) *LiveWorker
 		HTTPClient:   &http.Client{Timeout: 1 * time.Second},
 	}
 	cfg.withDefaults()
-	w := &LiveWorker{cfg: cfg, mgr: mgr, log: newDiscardLogger().With("component", "live")}
+	w := &LiveWorker{cfg: cfg, mgr: mgr, uploads: noUploads{}, log: newDiscardLogger().With("component", "live")}
 	return w
 }
 

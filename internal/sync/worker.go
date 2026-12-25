@@ -78,11 +78,15 @@ type storeAPI interface {
 }
 
 // Worker owns the upload loop. Instantiate one per process; safe for
-// concurrent SyncNow callers (the underlying store is single-writer SQLite).
+// concurrent SyncNow callers: flushes take turns, so none sends a row another
+// is still sending.
 type Worker struct {
 	cfg Config
 	st  storeAPI
 	log *slog.Logger
+	// turn holds one token while a flush runs. A channel, not a mutex, so a
+	// waiting caller can give up with its context.
+	turn chan struct{}
 }
 
 // NewWorker returns a Worker ready to Run. Required: cfg.BaseURL and cfg.Token
@@ -92,7 +96,7 @@ func NewWorker(cfg Config, st *store.Store, log *slog.Logger) *Worker {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Worker{cfg: cfg, st: st, log: log.With("component", "sync")}
+	return &Worker{cfg: cfg, st: st, log: log.With("component", "sync"), turn: make(chan struct{}, 1)}
 }
 
 // Run blocks until ctx is cancelled, periodically calling SyncNow. The first
@@ -141,6 +145,12 @@ func (w *Worker) flushOnce(ctx context.Context) {
 }
 
 func (w *Worker) flush(ctx context.Context) (int, int, error) {
+	select {
+	case w.turn <- struct{}{}:
+		defer func() { <-w.turn }()
+	case <-ctx.Done():
+		return 0, 0, fmt.Errorf("wait for running flush: %w", ctx.Err())
+	}
 	synced, failed, firstErr := w.flushSessions(ctx)
 	tSynced, tFailed, tombErr := w.flushTombstones(ctx)
 	synced += tSynced
@@ -175,7 +185,7 @@ func (w *Worker) flushSessions(ctx context.Context) (int, int, error) {
 			}
 			continue
 		}
-		if err := w.st.MarkSynced(ctx, sess.UUID, time.Now().UTC()); err != nil {
+		if err := w.st.MarkSynced(context.WithoutCancel(ctx), sess.UUID, time.Now().UTC()); err != nil {
 			// Argo got the row but our local mark failed. Idempotent upsert
 			// makes the next attempt safe.
 			failed++

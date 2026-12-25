@@ -134,7 +134,8 @@ func newRealWorker(t *testing.T, st storeAPI, argo *fakeArgo) *Worker {
 			HTTPClient: argo.srv.Client(),
 			UserAgent:  "walkingpad-pipeline-test",
 		},
-		st: st,
+		st:   st,
+		turn: make(chan struct{}, 1),
 	}
 	w.cfg.withDefaults()
 	w.log = newDiscardLogger()
