@@ -1,0 +1,21 @@
+title: "A finished walk is in Argo before the live view says it ended"
+kind: bug
+prio: 35
+paths:
+  - internal/sync/live.go
+  - internal/sync/worker.go
+facts:
+  why: |-
+    Argo's Walking Pad page re-reads its figures once, when the live snapshot goes from a walk to none (argo 610a48d53, row sw-argo-api-feeds). The daemon clears that snapshot at its next 1 s tick after the close, but uploads the closed session from another worker that wakes every 60 s. So the page re-reads too early on nearly every walk and keeps the old week, totals and history. The daemon's log shows 8 pairs of close and upload with 57, 55, 48, 5, 52, 3, 58 and 34 s between them. A second reader confirmed it by walking the code in both repos. Re-check each line before acting.
+  what: |-
+    internal/sync/live.go:119-131 (the tick that pushes ended), internal/sync/worker.go:31 and 111-119 (the 60 s ticker, SyncNow).
+  change: |-
+    When the live worker's tick sees the session gone, run one upload flush (SyncNow, bounded by a timeout) before pushEnded. Send the ended push also when the flush fails or times out. Two flushes at once must not send a session twice.
+  acceptance: |-
+    - New test, red before: close a session with both workers against a fake Argo: the session's POST comes before the ended push.
+    - New test: Argo refuses the upload: the ended push still goes out within the timeout, and the 60 s worker uploads the session later, once.
+    - make check-fast passes.
+  decided: |-
+    The sweep's: at the cause in the daemon, not by polling on the page.
+  not: |-
+    The page in argo. The 60 s ticker.
