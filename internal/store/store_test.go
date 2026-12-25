@@ -264,6 +264,47 @@ func TestReopenSession_RecordsLatestEnd(t *testing.T) {
 	}
 }
 
+func TestRunStart_LatestWins(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+
+	if _, ok, err := s.GetRunStart(ctx, "u1"); err != nil || ok {
+		t.Fatalf("never set: ok = %v, err = %v, want no run start", ok, err)
+	}
+	for _, want := range []RunStart{{DistanceM: 600, Steps: 1200, ActiveS: 2400.123456789}, {}} {
+		if err := s.SetRunStart(ctx, "u1", want); err != nil {
+			t.Fatal(err)
+		}
+		if got, ok, err := s.GetRunStart(ctx, "u1"); err != nil || !ok || got != want {
+			t.Errorf("GetRunStart = %+v, %v, %v, want %+v", got, ok, err, want)
+		}
+	}
+}
+
+func TestLastSample_NewestOverAllSessions(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	base := time.Date(2026, 5, 17, 13, 0, 0, 0, time.UTC)
+
+	if _, ok, err := s.LastSample(ctx); err != nil || ok {
+		t.Fatalf("empty store: ok = %v, err = %v, want no sample", ok, err)
+	}
+	// The later sample sorts first as text: its fraction is not trimmed.
+	for i, ts := range []time.Time{base, base.Add(500 * time.Millisecond)} {
+		id, err := s.OpenSession(ctx, "u"+strconv.Itoa(i), ts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.AppendSample(ctx, Sample{SessionID: id, Ts: ts, BeltState: 2, DistanceM: float64(i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, ok, err := s.LastSample(ctx)
+	if err != nil || !ok || got.DistanceM != 1 || !got.Ts.Equal(base.Add(500*time.Millisecond)) {
+		t.Errorf("LastSample = %+v, %v, %v, want the one of u1", got, ok, err)
+	}
+}
+
 func TestListSessions_OrderAndCursor(t *testing.T) {
 	ctx := context.Background()
 	s := openTest(t)

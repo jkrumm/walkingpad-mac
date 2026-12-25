@@ -33,6 +33,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -52,6 +53,11 @@ const resumeMaxAge = 6 * time.Hour
 // accumulates by window, not by per-frame dt; there this is the silence after
 // which a window survives only if the device counters moved on (sealOutage).
 const runningGapMaxSeconds = 15.0
+
+// runStartSlack is how far the device time of a run may fall short of the time
+// since a sample when the run still counts as the one the sample was taken in:
+// whole seconds on the wire, frame latency and clock drift over a long outage.
+const runStartSlack = 5 * time.Second
 
 // Config configures a Manager. All fields are required.
 type Config struct {
@@ -125,6 +131,15 @@ func (r *runState) closeActiveWindow(now time.Time) {
 	}
 	r.closedActiveS += now.Sub(r.activeWindowStart).Seconds()
 	r.activeWindowStart = time.Time{}
+}
+
+// applyRunStart books what the first running frame of this opening found
+// already on the device. The frame itself is then applied like any other.
+func (r *runState) applyRunStart(rs store.RunStart) {
+	r.closedActiveS += rs.ActiveS
+	r.lastDevDistance = rs.DistanceM
+	// #nosec G115 -- steps round-trips through the device's native uint32 counter
+	r.lastDevSteps = uint32(rs.Steps)
 }
 
 // sealOutage ends the open window at the last running frame when the link was
@@ -255,13 +270,18 @@ func (m *Manager) Resume(ctx context.Context, now time.Time) error {
 
 // rebuildFromHistoryLocked picks the right reconstruction strategy for an
 // open session that pre-exists this Manager instance:
-//   - Stored totals non-zero → seedFromStoredLocked: preserve the truth
-//     and add only what was walked since the close they come from.
-//   - Stored totals zero → replayLocked: the session was never closed (real
-//     crash mid-walk), so re-derive totals from the sample stream.
+//   - Closed before (stored duration, or a recorded old end: a session closed
+//     after one frame has duration 0) → seedFromStoredLocked: preserve the
+//     truth and add only what was walked since the close it comes from.
+//   - Never closed (real crash mid-walk) → replayLocked: re-derive totals from
+//     the sample stream.
 func (m *Manager) rebuildFromHistoryLocked(ctx context.Context, sess *store.Session) error {
-	if sess.DurationS > 0 {
-		return m.seedFromStoredLocked(ctx, sess)
+	coveredUntil, reopened, err := m.store.ReopenedEnd(ctx, sess.UUID)
+	if err != nil {
+		return fmt.Errorf("rebuild: %w", err)
+	}
+	if reopened || sess.DurationS > 0 {
+		return m.seedFromStoredLocked(ctx, sess, coveredUntil, reopened)
 	}
 	return m.replayLocked(ctx, sess)
 }
@@ -291,7 +311,7 @@ func (m *Manager) Ingest(ctx context.Context, frame ble.Status, now time.Time) e
 
 	switch {
 	case m.cur == nil && isRunning:
-		if err := m.ensureSessionLocked(ctx, now); err != nil {
+		if err := m.ensureSessionLocked(ctx, frame, now); err != nil {
 			return err
 		}
 	case m.cur == nil && !isRunning:
@@ -377,7 +397,7 @@ func (m *Manager) ForceClose(ctx context.Context, now time.Time) error {
 //
 // Centralising the choice here means the rest of the manager only ever sees
 // "a valid m.cur" and never needs to second-guess the lifecycle.
-func (m *Manager) ensureSessionLocked(ctx context.Context, now time.Time) error {
+func (m *Manager) ensureSessionLocked(ctx context.Context, frame ble.Status, now time.Time) error {
 	recent, err := m.store.MostRecentSession(ctx)
 	if err != nil {
 		return fmt.Errorf("ensure session: lookup recent: %w", err)
@@ -385,13 +405,40 @@ func (m *Manager) ensureSessionLocked(ctx context.Context, now time.Time) error 
 	if recent != nil {
 		if recent.EndedAt.Valid {
 			if now.Sub(recent.EndedAt.Time) < m.resurrectionWindow() {
-				return m.resurrectLocked(ctx, recent, now)
+				return m.resurrectLocked(ctx, recent, frame, now)
 			}
 		} else if now.Sub(recent.StartedAt) <= resumeMaxAge {
 			return m.rebuildFromHistoryLocked(ctx, recent)
 		}
 	}
-	return m.openLocked(ctx, now)
+	return m.openLocked(ctx, frame, now)
+}
+
+// runStartLocked decides what the first running frame of a new or reopened
+// session is measured against. The device counts from the start of the run, not
+// from our session. If the frame continues the run of the last stored sample,
+// only what came after that sample is new. Otherwise the run began after it and
+// everything on the device is new, distance and time alike.
+func (m *Manager) runStartLocked(ctx context.Context, frame ble.Status, now time.Time) (store.RunStart, error) {
+	last, ok, err := m.store.LastSample(ctx)
+	if err != nil {
+		return store.RunStart{}, fmt.Errorf("run start: %w", err)
+	}
+	if ok && continuesRun(last, frame, now) {
+		since := max(now.Sub(last.Ts), 0) // the wall clock may have been set back
+		return store.RunStart{DistanceM: last.DistanceM, Steps: last.Steps, ActiveS: since.Seconds()}, nil
+	}
+	return store.RunStart{ActiveS: frame.Time.Seconds()}, nil
+}
+
+// continuesRun reports whether the belt ran without a stop from the sample to
+// the frame: every stop resets the device time and counters.
+func continuesRun(last store.Sample, frame ble.Status, now time.Time) bool {
+	// #nosec G115 -- belt_state is a single wire byte (values 0..9)
+	return ble.BeltState(last.BeltState).IsRunning() &&
+		frame.Time >= now.Sub(last.Ts)-runStartSlack &&
+		frame.Distance >= last.DistanceM &&
+		int64(frame.Steps) >= last.Steps
 }
 
 // resurrectionWindow is the max age of a closed session's ended_at that still
@@ -413,14 +460,23 @@ func ResurrectionWindow(gapMinutes int) time.Duration {
 	return 2 * time.Duration(gapMinutes) * time.Minute
 }
 
-func (m *Manager) openLocked(ctx context.Context, now time.Time) error {
+func (m *Manager) openLocked(ctx context.Context, frame ble.Status, now time.Time) error {
+	start, err := m.runStartLocked(ctx, frame, now)
+	if err != nil {
+		return err
+	}
 	uuid := newUUIDv4()
+	if err := m.store.SetRunStart(ctx, uuid, start); err != nil {
+		return err
+	}
 	id, err := m.store.OpenSession(ctx, uuid, now)
 	if err != nil {
 		return fmt.Errorf("open session: %w", err)
 	}
 	m.cur = &runState{sessionID: id, uuid: uuid, startedAt: now}
-	m.log.Info("session.open", "uuid", uuid)
+	m.cur.applyRunStart(start)
+	m.log.Info("session.open", "uuid", uuid,
+		"baseline_m", start.DistanceM, "booked_s", start.ActiveS)
 	return nil
 }
 
@@ -432,7 +488,14 @@ func (m *Manager) openLocked(ctx context.Context, now time.Time) error {
 // over re-running applyRunningTick over every sample, which would silently
 // drift away from what argo and the user actually saw. The branch lives in
 // rebuildFromHistoryLocked.
-func (m *Manager) resurrectLocked(ctx context.Context, sess *store.Session, now time.Time) error {
+func (m *Manager) resurrectLocked(ctx context.Context, sess *store.Session, frame ble.Status, now time.Time) error {
+	start, err := m.runStartLocked(ctx, frame, now)
+	if err != nil {
+		return err
+	}
+	if err := m.store.SetRunStart(ctx, sess.UUID, start); err != nil {
+		return err
+	}
 	if err := m.store.ReopenSession(ctx, sess.ID); err != nil {
 		return fmt.Errorf("reopen session %s: %w", sess.UUID, err)
 	}
@@ -445,6 +508,7 @@ func (m *Manager) resurrectLocked(ctx context.Context, sess *store.Session, now 
 	m.log.Info("session.resurrect",
 		"uuid", sess.UUID,
 		"closed_for_s", now.Sub(sess.EndedAt.Time).Seconds(),
+		"baseline_m", start.DistanceM, "booked_s", start.ActiveS,
 		"distance_m", m.cur.totalDistanceM,
 		"active_s", m.cur.currentActiveSeconds(now))
 	return nil
@@ -595,9 +659,10 @@ func (m *Manager) applyRunningTick(speedKmh, devDistance float64, devSteps uint3
 
 // seedFromStoredLocked builds m.cur from the session row's stored totals
 // (the truth at the previous close), seeds the device-counter baseline from the
-// last running sample those totals cover, and applies the samples recorded
-// after that close: a reopened session that was still running when the daemon
-// went down. Without a recorded close every sample counts as covered.
+// last running sample those totals cover. For a reopened session it then applies
+// the run start of the reopening and the samples newer than coveredUntil, the
+// end the row had before: what was walked if the daemon went down while the
+// session ran on. Otherwise every sample counts as covered.
 //
 // This is the right path whenever stored totals exist. Re-running
 // applyRunningTick over every sample (replayLocked) is deterministic in
@@ -608,13 +673,9 @@ func (m *Manager) applyRunningTick(speedKmh, devDistance float64, devSteps uint3
 // whatever the user actually saw at close and avoids silent drift on
 // resurrect.
 //
-// Replay remains the right path for sessions that were truly never closed
-// (stored totals = 0) — typically a crash mid-walk.
-func (m *Manager) seedFromStoredLocked(ctx context.Context, sess *store.Session) error {
-	coveredUntil, reopened, err := m.store.ReopenedEnd(ctx, sess.UUID)
-	if err != nil {
-		return fmt.Errorf("seed: %w", err)
-	}
+// Replay remains the right path for sessions that were truly never closed,
+// typically a crash mid-walk.
+func (m *Manager) seedFromStoredLocked(ctx context.Context, sess *store.Session, coveredUntil time.Time, reopened bool) error {
 	_, samples, err := m.store.GetSession(ctx, sess.UUID)
 	if err != nil {
 		return fmt.Errorf("seed get session: %w", err)
@@ -632,11 +693,13 @@ func (m *Manager) seedFromStoredLocked(ctx context.Context, sess *store.Session)
 		pauseCount:     sess.PauseCount,
 	}
 
-	for _, smp := range samples {
-		if reopened && smp.Ts.After(coveredUntil) {
-			m.applySample(smp)
-			continue
+	covered := len(samples)
+	if reopened {
+		if i := slices.IndexFunc(samples, func(smp store.Sample) bool { return smp.Ts.After(coveredUntil) }); i >= 0 {
+			covered = i
 		}
+	}
+	for _, smp := range samples[:covered] {
 		// #nosec G115 -- belt_state is a single wire byte (values 0..9)
 		if !ble.BeltState(smp.BeltState).IsRunning() {
 			// Paused. Clear the display speed but keep the counter baseline of
@@ -652,6 +715,20 @@ func (m *Manager) seedFromStoredLocked(ctx context.Context, sess *store.Session)
 		m.cur.lastDevSteps = uint32(smp.Steps)
 		m.cur.lastSpeedKmh = smp.SpeedKmh
 		m.cur.paused = false
+	}
+	if !reopened {
+		return nil
+	}
+
+	start, ok, err := m.store.GetRunStart(ctx, sess.UUID)
+	if err != nil {
+		return fmt.Errorf("seed: %w", err)
+	}
+	if ok {
+		m.cur.applyRunStart(start)
+	}
+	for _, smp := range samples[covered:] {
+		m.applySample(smp)
 	}
 	return nil
 }
@@ -670,6 +747,13 @@ func (m *Manager) replayLocked(ctx context.Context, sess *store.Session) error {
 		uuid:       sess.UUID,
 		startedAt:  sess.StartedAt,
 		pauseCount: sess.PauseCount,
+	}
+	start, ok, err := m.store.GetRunStart(ctx, sess.UUID)
+	if err != nil {
+		return fmt.Errorf("replay: %w", err)
+	}
+	if ok {
+		m.cur.applyRunStart(start)
 	}
 
 	for _, smp := range samples {

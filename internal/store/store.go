@@ -444,6 +444,28 @@ func (s *Store) samplesFor(ctx context.Context, sessionID int64) ([]Sample, erro
 	return out, rows.Err()
 }
 
+// LastSample returns the sample appended last, over all sessions. ok=false when
+// there is none.
+func (s *Store) LastSample(ctx context.Context) (smp Sample, ok bool, err error) {
+	var ts string
+	err = s.db.QueryRowContext(ctx, `
+		SELECT id, session_id, ts, belt_state, speed_kmh, distance_m, steps,
+		       mode, button, COALESCE(raw_frame_hex, '')
+		FROM samples ORDER BY id DESC LIMIT 1`,
+	).Scan(&smp.ID, &smp.SessionID, &ts, &smp.BeltState, &smp.SpeedKmh,
+		&smp.DistanceM, &smp.Steps, &smp.Mode, &smp.Button, &smp.RawFrameHex)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Sample{}, false, nil
+	}
+	if err != nil {
+		return Sample{}, false, fmt.Errorf("last sample: %w", err)
+	}
+	if smp.Ts, err = parseTime(ts); err != nil {
+		return Sample{}, false, fmt.Errorf("last sample: %w", err)
+	}
+	return smp, true, nil
+}
+
 // LastSampleTime returns the timestamp of the most recent sample for the given
 // session. The boolean is false when the session has no samples yet.
 func (s *Store) LastSampleTime(ctx context.Context, sessionID int64) (time.Time, bool, error) {

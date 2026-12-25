@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -24,6 +25,42 @@ func (s *Store) ReopenedEnd(ctx context.Context, uuid string) (end time.Time, ok
 		return time.Time{}, false, fmt.Errorf("reopened end of %s: %w", uuid, err)
 	}
 	return end, true, nil
+}
+
+// RunStart is what the first running frame of a new or reopened session was
+// measured against. Samples carry no device time, so a rebuild cannot derive it.
+type RunStart struct {
+	// DistanceM and Steps are the device counters already booked before the frame.
+	DistanceM float64 `json:"distance_m"`
+	Steps     int64   `json:"steps"`
+	// ActiveS is the walked time before the frame that this session books.
+	ActiveS float64 `json:"active_s"`
+}
+
+func runStartKey(uuid string) string { return "run_start:" + uuid }
+
+// SetRunStart records the run start of a session, replacing the one of an
+// earlier opening. Call it before OpenSession or ReopenSession, so that an open
+// row is never without its own.
+func (s *Store) SetRunStart(ctx context.Context, uuid string, rs RunStart) error {
+	v, err := json.Marshal(rs)
+	if err != nil {
+		return fmt.Errorf("run start of %s: %w", uuid, err)
+	}
+	return metaSet(ctx, s.db, runStartKey(uuid), string(v))
+}
+
+// GetRunStart returns the recorded run start of a session. ok=false when there
+// is none: a row last opened before run starts were recorded.
+func (s *Store) GetRunStart(ctx context.Context, uuid string) (rs RunStart, ok bool, err error) {
+	v, ok, err := s.metaGet(ctx, runStartKey(uuid))
+	if err != nil || !ok {
+		return RunStart{}, false, err
+	}
+	if err := json.Unmarshal([]byte(v), &rs); err != nil {
+		return RunStart{}, false, fmt.Errorf("run start of %s: %w", uuid, err)
+	}
+	return rs, true, nil
 }
 
 // metaGet reads a daemon_meta entry; ok=false when the key is absent.

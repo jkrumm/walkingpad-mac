@@ -177,7 +177,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY);
 
 State machine in `session/manager.go`, fed by every status frame from BLE.
 
-**Inputs per tick:** `belt_state`, `speed_kmh`, `distance_m`, `steps`, `wall_time`.
+**Inputs per tick:** `belt_state`, `speed_kmh`, `distance_m`, `steps`, `wall_time`; on the first running frame of a session also the device time.
 
 **Rules:**
 
@@ -188,6 +188,7 @@ State machine in `session/manager.go`, fed by every status frame from BLE.
 
 **Edge cases:**
 - Daemon restart mid-session: on startup, look for the most recent unended session; if `started_at < 6h ago`, resume it; otherwise force-close with `ended_at = last_sample_ts`. A session that was closed and reopened keeps its stored totals and adds only the samples newer than the `ended_at` it had before the reopening (`daemon_meta`, key `reopened_end:<uuid>`).
+- First running frame of a new or reopened session: the device counts from the start of the run, not from our session. The frame continues the run of the last stored sample when that sample was running, the frame's device time is at least the time since it (less 5 s), and distance and steps are at or above it. Then that sample is the baseline and the time since it counts as walked, so a link lost for longer than the reopening window books nothing twice. Otherwise distance, steps and time all come from the frame, so a session can hold more active time than lies between its `started_at` and `ended_at`. Samples store no device time, so the outcome is kept for a restart (`daemon_meta`, key `run_start:<uuid>`, replaced by each reopening).
 - Distance/steps counters reset on the device when belt goes to STANDBY → trust device counters within a session, but on RESUMED_SESSION add the post-resume values to the pre-pause totals (we track `baseline_distance`, `baseline_steps` per resume).
 - BLE drop mid-session: don't close immediately. Auto-reconnect for up to 60 s; if reconnect succeeds, RESUMED_SESSION; if not, treat the drop time as the effective stop and CLOSE_SESSION. Silence of more than 15 s counts as active time only when the device counters moved on across it (no reset, distance advanced); otherwise the active time ends at the last running frame.
 

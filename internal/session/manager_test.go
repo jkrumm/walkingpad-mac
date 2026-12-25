@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"math"
@@ -49,6 +50,13 @@ func frame(state ble.BeltState, speed, distance float64, steps uint32) ble.Statu
 // running is a shorthand for an ACTIVE frame.
 func running(speed, distance float64, steps uint32) ble.Status {
 	return frame(ble.BeltActive, speed, distance, steps)
+}
+
+// runningFor is an ACTIVE frame of a run that started s seconds ago.
+func runningFor(s int, speed, distance float64, steps uint32) ble.Status {
+	f := running(speed, distance, steps)
+	f.Time = time.Duration(s) * time.Second
+	return f
 }
 
 // stopped is a shorthand for a STOPPED frame (device counters at 0).
@@ -566,7 +574,7 @@ func TestEnsureSession_ResurrectsRecentlyClosed(t *testing.T) {
 
 	// User returns at base+100 s: now - ended_at = 98 s < 120 s window → resurrect.
 	resumeAt := base.Add(100 * time.Second)
-	if err := m.Ingest(ctx, running(4.0, 25, 30), resumeAt); err != nil {
+	if err := m.Ingest(ctx, runningFor(100, 4.0, 25, 30), resumeAt); err != nil {
 		t.Fatal(err)
 	}
 	if !m.HasOpenSession() {
@@ -767,9 +775,9 @@ func TestResume_AfterResurrectKeepsWholeWalk(t *testing.T) {
 		},
 		{
 			name:          "counter continued, no stop seen",
-			beforeRestart: []timedFrame{{75, stopped()}, {100, running(4.0, 20, 24)}, {105, running(4.0, 30, 36)}},
+			beforeRestart: []timedFrame{{75, stopped()}, {100, runningFor(100, 4.0, 20, 24)}, {105, running(4.0, 30, 36)}},
 			afterRestart:  []timedFrame{{110, running(4.0, 40, 48)}},
-			wantDistance:  40, wantSteps: 48, wantDuration: 20,
+			wantDistance:  40, wantSteps: 48, wantDuration: 110,
 		},
 		{
 			name:          "restart while paused",
@@ -853,6 +861,110 @@ func TestOutage_CountsOnlyWithProofOfMotion(t *testing.T) {
 				}
 				if got := onlySession(t, st).DurationS; got != tt.wantDuration {
 					t.Errorf("duration_s = %d, want %d", got, tt.wantDuration)
+				}
+			})
+		}
+	}
+}
+
+// linkedSpan is a stretch of a walk with the link up: a frame every 10 s from
+// from to to, of the run the pad started at runStart. All in seconds of the test.
+type linkedSpan struct {
+	runStart, from, to int
+	stopSeen           bool // a stopped frame arrives 1 s after to
+}
+
+// TestLinkLoss_BooksTheRunOnce: the pad walks 1 m and 2 steps a second and
+// counts from the start of the run. Whatever the link lost, all sessions
+// together hold each run once, and a restart in any span changes nothing.
+func TestLinkLoss_BooksTheRunOnce(t *testing.T) {
+	base := time.Date(2026, 5, 17, 13, 0, 0, 0, time.UTC)
+	at := func(s int) time.Time { return base.Add(time.Duration(s) * time.Second) }
+	tests := []struct {
+		name         string
+		spans        []linkedSpan
+		wantSessions int
+		wantTotal    int64 // seconds, and metres
+	}{
+		{"90 minutes, lost for 40 and for 20", []linkedSpan{{from: 0, to: 600}, {from: 3000, to: 3600}, {from: 4800, to: 5400}}, 2, 5400},
+		{"new session, reset counter is lower", []linkedSpan{{from: 0, to: 600}, {runStart: 2900, from: 3000, to: 3060}}, 2, 600 + 160},
+		{"new session, reset counter is higher", []linkedSpan{{from: 0, to: 100}, {runStart: 1300, from: 2500, to: 2600}}, 2, 100 + 1300},
+		{"reopened, reset counter is lower", []linkedSpan{{from: 0, to: 600}, {runStart: 1700, from: 1800, to: 1860}}, 1, 600 + 160},
+		{"reopened, reset counter is higher", []linkedSpan{{from: 0, to: 100}, {runStart: 700, from: 1300, to: 1400}}, 1, 100 + 700},
+		{"reopened, stopped and restarted at once", []linkedSpan{{from: 0, to: 0, stopSeen: true}, {runStart: 3, from: 1200, to: 1260}}, 1, 1 + 1257},
+		{"reopened twice, reset the second time", []linkedSpan{{from: 0, to: 100}, {from: 1300, to: 1400}, {runStart: 2300, from: 2600, to: 2700}}, 1, 1400 + 400},
+		{"closed after one frame, reopened", []linkedSpan{{from: 0, to: 0}, {from: 1200, to: 1260}}, 1, 1260},
+		{"host starts in the middle of a walk", []linkedSpan{{runStart: -1000, from: 0, to: 60}}, 1, 1060},
+	}
+	for _, tt := range tests {
+		for restartIn := -1; restartIn < len(tt.spans); restartIn++ {
+			name := tt.name + ", no restart"
+			if restartIn >= 0 {
+				name = fmt.Sprintf("%s, restart in span %d", tt.name, restartIn)
+			}
+			t.Run(name, func(t *testing.T) {
+				ctx := context.Background()
+				st := newTestStore(t)
+				cfg := Config{GapMinutes: 15, ResumeWithinSeconds: 60, WeightKg: 80}
+				log := slog.New(slog.NewTextHandler(io.Discard, nil))
+				m := NewManager(cfg, st, log)
+
+				for i, span := range tt.spans {
+					if i > 0 {
+						for s := tt.spans[i-1].to + 60; s < span.from; s += 60 {
+							if err := m.Tick(ctx, at(s)); err != nil {
+								t.Fatal(err)
+							}
+						}
+					}
+					for s := span.from; s <= span.to; s += 10 {
+						age := s - span.runStart
+						steps := uint32(2 * age) // #nosec G115 -- a run is a few thousand seconds long
+						if err := m.Ingest(ctx, runningFor(age, 3.6, float64(age), steps), at(s)); err != nil {
+							t.Fatal(err)
+						}
+						if i != restartIn || s != span.from {
+							continue
+						}
+						before, now := m.cur, at(s+1)
+						m = NewManager(cfg, st, log)
+						if err := m.Resume(ctx, now); err != nil {
+							t.Fatal(err)
+						}
+						if m.cur == nil {
+							t.Fatal("Resume must adopt the open session")
+						}
+						if m.cur.totalDistanceM != before.totalDistanceM || m.cur.totalSteps != before.totalSteps ||
+							m.cur.currentActiveSeconds(now) != before.currentActiveSeconds(now) {
+							t.Errorf("after the restart: %g m, %d steps, %g s, want %g, %d, %g",
+								m.cur.totalDistanceM, m.cur.totalSteps, m.cur.currentActiveSeconds(now),
+								before.totalDistanceM, before.totalSteps, before.currentActiveSeconds(now))
+						}
+					}
+					if span.stopSeen {
+						if err := m.Ingest(ctx, stopped(), at(span.to+1)); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				last := tt.spans[len(tt.spans)-1].to
+				if err := m.Tick(ctx, at(last+16*60)); err != nil {
+					t.Fatal(err)
+				}
+
+				sum, err := st.Summary(ctx, store.PeriodAll, at(last))
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := store.Summary{Sessions: int64(tt.wantSessions), DurationS: tt.wantTotal,
+					DistanceM: float64(tt.wantTotal), Steps: 2 * tt.wantTotal, Kcal: sum.Kcal}
+				if tt.spans[0].stopSeen {
+					// The second before the stop carries no counter: the stopped frame reads 0.
+					want.DistanceM--
+					want.Steps -= 2
+				}
+				if sum != want {
+					t.Errorf("all sessions = %+v, want %+v", sum, want)
 				}
 			})
 		}
