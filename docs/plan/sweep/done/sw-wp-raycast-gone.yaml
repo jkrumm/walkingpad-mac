@@ -1,7 +1,9 @@
 title: "The Raycast extension and its Node steps are removed as planned"
 kind: chore
 prio: 12
-after: [sw-wp-reconcile, sw-wp-log]
+after: [ sw-wp-reconcile, sw-wp-log ]
+issue: 11294
+outcome: done
 facts:
   why: |-
     docs/spec.md:42 and README.md:15 say the extension goes once the app has run for 30 days. The app has polled the host since 2026-11-20, and no command has come from the local listener in the kept logs. Until then every CI run and every fresh worktree installs Node packages and type-checks it.
