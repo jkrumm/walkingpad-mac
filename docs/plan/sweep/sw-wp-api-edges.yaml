@@ -11,9 +11,9 @@ facts:
     2. GET /sessions?limit above 500 silently returns 50 (handlers.go:158-167, store.go:301-303).
   change: |-
     1. Validate the period in the handler (400), 500 for store errors.
-    2. Clamp to 500 when limit > 500; keep 50 for <= 0.
+    2. In Store.ListSessions (store.go:301) clamp to 500 when limit > 500; keep 50 for <= 0. The handler still answers 400 for a limit below 1.
   acceptance: |-
-    Tests: an unknown period answers 400, a failing store 500 without the raw text; limit=1000 returns up to 500 rows, limit=0 returns 50. make check-fast passes.
+    Tests: an unknown period answers 400, a failing store 500 without the raw text; with 501 stored sessions ListSessions returns 500 for 1000 and 50 for 0; GET /sessions?limit=0 stays 400. make check-fast passes.
   decided: |-
     500 stays the ceiling of a page: the sweep's.
   not: |-

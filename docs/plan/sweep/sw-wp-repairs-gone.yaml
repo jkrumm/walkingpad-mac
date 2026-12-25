@@ -11,7 +11,7 @@ facts:
   change: |-
     1. Delete both files, both tests and the two serve.go blocks, keeping the resurrectWindow declaration (serve.go:92), which the drop sweep uses. Move seedClosed (stitch_test.go:9-29) into drop_short_test.go. Fix the comments that name the removed functions (manager.go:398-399 and 409-410).
   acceptance: |-
-    git grep -E "BackfillDurations|StitchAdjacent" finds nothing. The drop sweep and tombstone tests stay green. make check-fast passes.
+    git grep -E "BackfillDurations|StitchAdjacent" -- internal cmd finds nothing. The drop sweep and tombstone tests stay green. make check-fast passes.
   decided: |-
     A database that never saw the repairs keeps its old rows as they are; the only known one has both markers: the sweep's.
   not: |-
