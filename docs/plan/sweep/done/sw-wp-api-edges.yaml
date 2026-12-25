@@ -1,7 +1,9 @@
 title: "The API answers a database fault as 500 and a large page as 500 rows"
 kind: bug
 prio: 8
-after: [sw-wp-session-loss, dotfiles-private:sw-sec-belt-origin]
+after: [ sw-wp-session-loss, dotfiles-private:sw-sec-belt-origin ]
+issue: 11099
+outcome: done
 facts:
   why: |-
     GET /summary calls every database fault a bad request and prints it. GET /sessions with a limit above 500 silently returns 50 rows, which a client reads as the end of the list.
