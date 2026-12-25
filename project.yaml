@@ -9,7 +9,7 @@ deploy:
   hold: 0m # `make deploy` is synchronous
 ship:
   - { via: push }
-checks: # a lead runs check-fast (Go, Raycast, Swift lint, swift test); hosted macOS CI runs the full check, which adds the xcodebuild of apple/
+checks: # a lead runs check-fast (Go, Swift lint, swift test); hosted macOS CI runs the full check, which adds the xcodebuild of apple/
   fast: make check-fast
   full: make check
   ci: true

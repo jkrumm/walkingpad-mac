@@ -29,12 +29,6 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: raycast/.nvmrc
-          cache: npm
-          cache-dependency-path: raycast/package-lock.json
-
       # The Makefile's lint target runs the binary; the version matches the mini's.
       - uses: golangci/golangci-lint-action@v9
         with:
@@ -52,9 +46,6 @@ jobs:
           key: spm-${{ runner.os }}-xcode-26.6-${{ hashFiles('apple/Packages/PadKit/Package.swift', 'apple/project.yml', 'scripts/tools.sh') }}
           restore-keys: |
             spm-${{ runner.os }}-xcode-26.6-
-
-      - name: Install Raycast dependencies
-        run: npm ci --prefix raycast
 
       - name: Check
         run: make check

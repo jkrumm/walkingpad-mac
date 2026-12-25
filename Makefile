@@ -54,16 +54,16 @@ help: ## (default) print this menu
 	@awk 'BEGIN {FS = ":.*##"; printf "Targets:\n"} \
 	  /^[a-zA-Z_-]+:.*?##/ {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 	@printf "\n\033[1mNormal flow\033[0m\n"
-	@printf "  1. \033[36mmake up\033[0m   — every time you change Go or Raycast code.\n"
+	@printf "  1. \033[36mmake up\033[0m   — every time you change Go code.\n"
 	@printf "                It rebuilds the daemon, swaps /Applications/WalkingPad.app,\n"
-	@printf "                kickstarts the LaunchAgent, prints the live version for\n"
-	@printf "                confirmation, then starts the Raycast dev loop.\n"
+	@printf "                kickstarts the LaunchAgent and prints the live version for\n"
+	@printf "                confirmation.\n"
 	@printf "  2. \033[36mmake logs\033[0m — print the last daemon log lines (bounded).\n"
-	@printf "  3. \033[36mmake check-fast\033[0m — Go, Raycast and Swift checks; \033[36mmake check\033[0m adds the app build.\n"
+	@printf "  3. \033[36mmake check-fast\033[0m — Go and Swift checks; \033[36mmake check\033[0m adds the app build.\n"
 
 check: check-fast check-apple ## the full gate (CI runs it): check-fast plus the Xcode build of the app
 
-check-fast: ## the lead's tier, no xcodebuild: gofmt, vet, golangci-lint, go test -race, raycast tsc, Swift lint, swift test
+check-fast: ## the lead's tier, no xcodebuild: gofmt, vet, golangci-lint, go test -race, Swift lint, swift test
 	@unformatted=$$(gofmt -l $$(git ls-files '*.go')); \
 	  if [ -n "$$unformatted" ]; then echo "gofmt: files need formatting:"; echo "$$unformatted"; exit 1; fi
 	go vet ./...
@@ -114,8 +114,7 @@ test-live: ## PadKit decodes GET /status and /sessions from the live host (reads
 contracts: ## rewrite contracts/fixtures from the API handlers after an intended response change
 	go test ./internal/api -run TestContractFixtures -count=1 -update
 
-up: deploy ## rebuild daemon, deploy, reload, verify, start Raycast dev (the one command for everything)
-	@./scripts/raycast-dev.sh
+up: deploy ## rebuild daemon, deploy, reload, verify (the one command for everything)
 
 deploy: ## ship the current build to /Applications and restart the LaunchAgent (refuses mid-walk; FORCE=1 overrides)
 	@mkdir -p $(BIN_DIR)
@@ -153,20 +152,11 @@ rollback: ## reinstall the bundle the last deploy replaced and restart the Launc
 	@sleep 1
 	@printf "daemon live   : %s\n" "$$($(MAKE) --no-print-directory version 2>/dev/null || echo '(no /health response yet)')"
 
-# The Raycast typecheck needs its devDependencies, and a fresh checkout has no node_modules. CI runs the
-# same install before make check, so the rule is a no-op there. The stamp is written only after npm ci
-# succeeds: npm ci wipes node_modules first, so a directory's mtime cannot say the install finished.
-raycast/node_modules/.make-installed: raycast/package-lock.json raycast/package.json
-	npm ci --prefix raycast
-	touch $@
-
-test: raycast/node_modules/.make-installed ## run all tests (Go race + Raycast typecheck)
+test: ## run all tests (script tests + Go race)
 	./scripts/test-deploy-guard.sh
 	./scripts/test-build-app-bundle.sh
 	./scripts/test-install-macbook.sh
 	go test -race -count=1 ./...
-	cd raycast && npx tsc --noEmit
-
 verify: ## probe the running daemon's /health — exit 0 = live and healthy
 	@curl -fsS http://127.0.0.1:$(HTTP_PORT)/health >/dev/null \
 	  && echo "walkingpad: live — /health OK" \

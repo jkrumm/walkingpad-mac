@@ -13,8 +13,6 @@ excluded:
   - apple/.dd
   - apple/.dd-snap
   - .tools
-  - raycast/node_modules
-
 # Formatting rules that swift-format already enforces (derived from `swiftlint rules`,
 # kind "style" and enabled by default). Leaving them on would make the two tools fight
 # over the same lines.

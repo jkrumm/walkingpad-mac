@@ -206,7 +206,7 @@ Two listeners serve the same routes; both bind `127.0.0.1` and speak plain HTTP.
 
 The remote listener exists for the tailnet door: the mini's Caddy terminates TLS and forwards to `127.0.0.1:<remote_port>`. `/health` is guarded there because nothing on the remote path probes it unauthenticated (the local Kuma probe and `make verify` use the local listener, which is why it stays open). Tokens are compared in constant time and never logged.
 
-**Browser requests (local listener).** The local listener answers `403`, before any handler, when `Host` is not `127.0.0.1:<http_port>` or `localhost:<http_port>`. It does the same for a non-`GET` request with an `Origin` header, or a `Sec-Fetch-Site` other than `none` or `same-origin`. A web page open in a same-machine browser reaches loopback too; the app, CLI, curl and Raycast send neither header. The remote listener checks neither: its `Host` is the reverse proxy's and every route needs the token.
+**Browser requests (local listener).** The local listener answers `403`, before any handler, when `Host` is not `127.0.0.1:<http_port>` or `localhost:<http_port>`. It does the same for a non-`GET` request with an `Origin` header, or a `Sec-Fetch-Site` other than `none` or `same-origin`. A web page open in a same-machine browser reaches loopback too; the app, CLI and curl send neither header. The remote listener checks neither: its `Host` is the reverse proxy's and every route needs the token.
 
 **Remote token.** `remote_token` (env `KSWP_REMOTE_TOKEN`) wins when set. Otherwise the daemon creates `<data dir>/remote-token` (32 random bytes as hex, mode `0600`) on first start with `remote_port` set and reuses it afterwards. `walkingpad token` prints it (creating it if needed).
 
@@ -222,7 +222,7 @@ The remote listener exists for the tailnet door: the mini's Caddy terminates TLS
 | `POST /pref/start-speed` | `{"speed_kmh":2.0}` | `{"ok":true}` | Writes PREFS_START_SPEED. |
 | `GET /sessions` | — | `{"sessions":[…]}` | Paginated: `?limit=` `?before=`. |
 | `GET /sessions/:uuid` | — | full session + samples | |
-| `GET /summary?period=today\|week\|month\|all` | — | aggregates | For Raycast home / menu-bar tooltips. |
+| `GET /summary?period=today\|week\|month\|all` | — | aggregates | For totals views. |
 | `GET /summary/days?from=YYYY-MM-DD&to=YYYY-MM-DD` | — | one total per calendar day | For the app's History chart. See below. |
 | `POST /sync/argo` | — | `{"synced":N,"failed":M}` | Manual trigger (otherwise every 60 s, and as soon as the live push sees a session close, before it reports `ended`). |
 

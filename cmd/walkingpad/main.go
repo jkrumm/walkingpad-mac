@@ -2,7 +2,7 @@
 //
 // The daemon runs as a macOS LaunchAgent, owns the BLE connection to the
 // KingSmith WalkingPad, persists session data to a local SQLite store, and
-// exposes a localhost HTTP API for the Raycast extension and other clients.
+// exposes a localhost HTTP API for the menu bar app and other clients.
 //
 // The binary is named `walkingpad`; the repo and Go module are `walkingpad-mac`.
 // See PRD.md for the full design.

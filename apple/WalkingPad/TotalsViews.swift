@@ -38,7 +38,7 @@ struct TotalsRow: View {
 
 /// Today's totals next to a ring that fills toward the daily distance goal.
 struct TodaySection: View {
-  /// The goal the Raycast extension's rings used.
+  /// The daily distance the ring fills toward.
   static let distanceGoalM = 5000.0
 
   let totals: WalkTotals

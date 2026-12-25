@@ -13,7 +13,7 @@ Per-project guidance for coding agents. The global config (`~/.claude/CLAUDE.md`
 
 ## What this project is
 
-A macOS LaunchAgent (Go) + Raycast extension that controls and tracks the KingSmith **WalkingPad P1** treadmill over BLE. Local SQLite is the source of truth; completed sessions sync to the personal **Argo** API. No Garmin integration (deliberate non-goal — see README's Why section). License **AGPL-3.0**.
+A macOS LaunchAgent (Go) + Swift menu bar app that controls and tracks the KingSmith **WalkingPad P1** treadmill over BLE. Local SQLite is the source of truth; completed sessions sync to the personal **Argo** API. No Garmin integration (deliberate non-goal — see README's Why section). License **AGPL-3.0**.
 
 **Read [`README.md`](./README.md) and [`docs/protocol.md`](docs/protocol.md) first.** The
 README covers architecture and the API contract; `docs/protocol.md` is the source of truth
@@ -30,13 +30,12 @@ for agents.
 | HTTP | **stdlib `net/http`** | Loopback only, no framework needed |
 | Logging | **`log/slog`** → text on stderr, which launchd writes to `~/Library/Logs/walkingpad.err` | Standard library, key=value records |
 | Config | **TOML** via `github.com/BurntSushi/toml` | Human-editable |
-| Raycast extension | **TypeScript** with `@raycast/api` + `@raycast/utils` | Standard Raycast stack |
 
 ## Validate
 
 | Tier | Runs | Who |
 |-|-|-|
-| `make check-fast` | gofmt, vet, golangci-lint, `go test -race`, raycast `tsc`, `swift format lint`, SwiftLint, `swift test` of PadKit; no xcodebuild | a lead, before every push |
+| `make check-fast` | gofmt, vet, golangci-lint, `go test -race`, `swift format lint`, SwiftLint, `swift test` of PadKit; no xcodebuild | a lead, before every push |
 | `make check` | check-fast plus `make check-apple` (xcodegen, xcodebuild of the app through `scripts/apple-slot.sh`) | CI (`.github/workflows/ci.yml`, hosted macOS) on every push and PR |
 
 Every xcodebuild in the Makefile runs through `$(XCB)`: `nice -n 10`, `-jobs 2` and the matching
@@ -51,11 +50,9 @@ capped, a cold `check-fast` peaked at ~1.3 GiB.
 
 ## Deploy
 
-`make up` is the one command after every code change: it rebuilds the daemon,
-swaps `/Applications/WalkingPad.app`, kickstarts the LaunchAgent, prints the
-live `/health` version, then starts the Raycast dev loop. `make deploy` runs
-just the ship/restart half — build, install the `.app`, kickstart the agent —
-with no Raycast dev loop and no commands sent to the belt.
+`make deploy` (or its alias `make up`) is the one command after every daemon
+change: it builds, swaps `/Applications/WalkingPad.app`, kickstarts the
+LaunchAgent and prints the live `/health` version. It sends no command to the belt.
 
 - **Guard.** `make deploy`/`rollback` read `GET /status` first and refuse unless
   `belt_state` is `stopped`/`standby`, and when the pad dropped with a session open: a
@@ -105,7 +102,6 @@ counter and set-speed gotchas fail silently and live there.
 ```
 cmd/walkingpad/main.go                  # CLI entrypoint; compiled to `walkingpad`
 internal/                                # the Go host: ble, session, store, api, sync, config, logger
-raycast/                                 # TypeScript Raycast extension
 scripts/                                 # plist, Info.plist.tmpl, build-app-bundle.sh, tools.sh, apple-slot.sh
 contracts/fixtures/                      # golden API responses, written by internal/api/contract_test.go
 apple/project.yml                        # XcodeGen spec of the Swift menu bar app (the .xcodeproj is generated)

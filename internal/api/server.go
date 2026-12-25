@@ -144,7 +144,7 @@ func (s *Server) routes() http.Handler {
 // refuseBrowsers guards the listener that takes commands without a token: a web
 // page open in a browser on the same machine reaches loopback too. A page's
 // cross-origin write carries Origin or Sec-Fetch-Site, and a name rebound to
-// 127.0.0.1 shows in Host. The app, the CLI, curl and Raycast send neither.
+// 127.0.0.1 shows in Host. The app, the CLI and curl send neither.
 func refuseBrowsers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !loopbackHost(r) {

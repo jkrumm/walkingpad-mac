@@ -12,7 +12,6 @@ This is a personal tool, built and run by one person for one pad. The P1 speaks 
 |-|-|-|
 | Host, `walkingpad` (Go) | Mac mini, LaunchAgent `com.jkrumm.walkingpad` | Owns the BLE link. Records sessions in SQLite. Serves the HTTP API on loopback. Syncs closed sessions to Argo. |
 | Menu bar app, `WalkingPad.app` (`apple/`, Swift) | MacBook | Live speed, time and distance in the menu bar. Popover with start, stop and speed. Global hotkeys. History with charts. Talks to the host over HTTP only. |
-| Raycast extension (`raycast/`) | Mac mini | The earlier controller. Reads the loopback API, so it works only where the host runs. Scheduled for removal once the app has run for 30 days. |
 
 ```
 MacBook                                 Mac mini                 Pad
@@ -30,7 +29,6 @@ The host process is the only Bluetooth client, and the app owns no database. The
 | Pad | KingSmith WalkingPad P1 |
 | Host | Mac within Bluetooth range of the pad. Go 1.26 or newer to build. Tested on macOS 26, Apple Silicon. The bundle declares macOS 11 as its minimum. |
 | Menu bar app | macOS 26 (the deployment target in `apple/project.yml`). Xcode to build it. `scripts/tools.sh` pins xcodegen and the Swift linters. |
-| Raycast extension | Node 22.22.2 (`raycast/.nvmrc`), and only for `make up` or developing the extension. |
 
 ## Install the host
 
@@ -55,8 +53,6 @@ make verify
 On the first run macOS asks for Bluetooth access. Allow it. If the prompt was missed, grant it under **System Settings → Privacy & Security → Bluetooth**.
 
 Signing: with a Developer ID identity in the keychain, the bundle keeps its Bluetooth grant across rebuilds. Without one it is ad-hoc signed, and macOS asks again after every rebuild. `SIGN_IDENTITY=-` forces ad-hoc.
-
-`make up` runs `make deploy` and then starts the Raycast dev loop. Use it only when you work on the extension.
 
 ## Install the menu bar app
 
@@ -99,7 +95,7 @@ url = ""                      # the default points at the author's Argo API
 token = ""                    # sync runs only with a token; KSWP_ARGO_TOKEN overrides
 ```
 
-`argo.url` defaults to the author's Argo API. Without `argo.token`, the host sends nothing to Argo; `KSWP_ARGO_TOKEN` overrides the token. Sessions stay in the local database, and the app and Raycast still control the belt.
+`argo.url` defaults to the author's Argo API. Without `argo.token`, the host sends nothing to Argo; `KSWP_ARGO_TOKEN` overrides the token. Sessions stay in the local database, and the app still controls the belt.
 
 ### Remote listener and token
 
@@ -132,10 +128,6 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $(walkingpad 
 ![Settings](docs/images/settings-light.png)
 
 These screenshots come from `make snapshots`, which draws every state against an in-memory host.
-
-### Raycast
-
-Commands: WalkingPad (menu bar), Controller, History, Set Speed, Speed Up, Speed Down, Start or Stop. The preferences set the daemon URL (default `http://127.0.0.1:7706`), the API token, the speed step and the default start speed.
 
 ### CLI
 
@@ -199,9 +191,9 @@ The BLE protocol, the schema and the grouping rules are in [docs/protocol.md](do
 
 ```bash
 make              # the target list
-make check-fast   # gofmt, vet, golangci-lint, Go and Raycast tests, Swift lint and tests; no Xcode
+make check-fast   # gofmt, vet, golangci-lint, Go tests, Swift lint and tests; no Xcode
 make check        # check-fast plus the Xcode build of the app (CI runs this)
-make test         # Go race tests and Raycast typecheck
+make test         # script tests and Go race tests
 make snapshots    # draw the popover, Settings and History in every state, light and dark
 make contracts    # rewrite contracts/fixtures after an intended API change
 make logs         # bounded tail of the daemon logs; no follow mode

@@ -7,8 +7,8 @@ run:
 linters:
   exclusions:
     paths:
-      # `flatted` (an npm dep) ships a vendored Go file inside node_modules.
-      # Not our code — exclude it so the linter doesn't fail on third-party.
+      # Old checkouts still hold this untracked folder of the removed raycast/
+      # extension. Its third-party Go file (npm `flatted`) must not reach the linter.
       - raycast/node_modules
   default: standard
   enable:
