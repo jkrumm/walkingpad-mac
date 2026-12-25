@@ -1,8 +1,10 @@
 title: "A long Bluetooth loss in a running walk counts no distance twice"
 kind: bug
 prio: 20
-after: [sw-wp-session-loss]
-seat: {tier: opus, effort: medium, why: "Seat: opus because it decides from counters and clocks whether two sessions are one walk"}
+after: [ sw-wp-session-loss ]
+seat: { tier: opus, effort: medium, why: "Seat: opus because it decides from counters and clocks whether two sessions are one walk" }
+issue: 11100
+outcome: done
 facts:
   why: |-
     The pad counts from the start of the run. When the link is lost for over 30 minutes, the first session closes and the next one books the whole counter again. The day, the History of the app and the upstream service then hold the first part twice.
