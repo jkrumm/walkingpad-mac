@@ -2,7 +2,9 @@ title: "One failed Keychain read no longer leaves the app without its token"
 kind: bug
 prio: 12
 lane: apple
-after: [sw-wp-app-states]
+after: [ sw-wp-app-states ]
+issue: 11172
+outcome: done
 facts:
   why: |-
     The app reads the token once at launch. If the Keychain refuses at that moment, it asks the host without a token until it is relaunched and says that the host refused the token.
