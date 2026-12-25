@@ -1,7 +1,9 @@
 title: "Build scripts lose their unused branches, and the signing test draws the icon once"
 kind: chore
 prio: 5
-after: [sw-wp-raycast-gone]
+after: [ sw-wp-raycast-gone ]
+issue: 11340
+outcome: done
 facts:
   why: |-
     The signing test builds the app icon up to five times per check. A second plist template is passed but ignored, and two scripts keep branches that no caller reaches.
