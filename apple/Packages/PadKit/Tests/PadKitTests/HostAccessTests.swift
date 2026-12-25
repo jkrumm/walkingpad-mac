@@ -10,6 +10,7 @@ private final class ScriptedTokens: TokenStore, Sendable {
     var failures: Int
     var stored: String?
     var reads = 0
+    var refusesSave = false
   }
 
   private struct Refused: LocalizedError {
@@ -36,7 +37,14 @@ private final class ScriptedTokens: TokenStore, Sendable {
     }
   }
 
-  func save(_ token: String) throws { state.withLock { $0.stored = token } }
+  func refuseSave() { state.withLock { $0.refusesSave = true } }
+
+  func save(_ token: String) throws {
+    try state.withLock { state in
+      if state.refusesSave { throw Refused() }
+      state.stored = token
+    }
+  }
   func delete() throws { state.withLock { $0.stored = nil } }
 }
 
@@ -109,11 +117,23 @@ private final class TokenHost: HTTPTransport, Sendable {
     #expect(store.phase == .standby)
   }
 
+  @Test func aTokenReadOnConnectReachesTheStoreThoughTheSaveFails() async throws {
+    let tokens = ScriptedTokens(failures: 1)
+    let access = try access(tokens)
+    tokens.refuseSave()
+
+    store.retryToken()
+    #expect(throws: (any Error).self) { try access.saveToken() }
+    await store.refresh()
+
+    #expect(host.sent == ["Bearer secret"])
+  }
+
   @Test func aTypedTokenIsKeptWhenTheStoredOneReads() throws {
     let access = try access(ScriptedTokens(failures: 1))
     access.token = "typed"
 
-    access.reread()
+    store.retryToken()
 
     #expect(access.token == "typed")
     #expect(access.hasTokenChanges)
@@ -123,7 +143,7 @@ private final class TokenHost: HTTPTransport, Sendable {
     let tokens = ScriptedTokens(failures: .max)
     let access = try access(tokens)
 
-    access.reread()
+    store.retryToken()
     try access.saveToken()
 
     #expect(tokens.stored == "secret")
@@ -132,7 +152,7 @@ private final class TokenHost: HTTPTransport, Sendable {
   @Test func aTokenTheUserDeletesIsDeleted() throws {
     let tokens = ScriptedTokens(failures: 1)
     let access = try access(tokens)
-    access.reread()
+    store.retryToken()
 
     access.token = ""
     try access.saveToken()

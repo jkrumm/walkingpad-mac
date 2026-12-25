@@ -57,7 +57,8 @@ final class SettingsModel {
       connectError = "Not an http or https URL."
       return
     }
-    access.reread()
+    // Through the store, so a read that works reaches it even when the save below fails.
+    store.retryToken()
     do {
       try access.saveToken()
     } catch {

@@ -52,8 +52,7 @@ public final class HostAccess {
   }
 
   /// Reads an unreadable token again; the client that carries it when the read works.
-  @discardableResult
-  public func reread() -> PadClient? {
+  func reread() -> PadClient? {
     guard readError != nil else { return nil }
     do {
       let stored = try tokens.read() ?? ""
