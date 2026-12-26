@@ -82,7 +82,8 @@ just kickstart it).
   answers 401 to every route, `/health` included, without the bearer from `walkingpad token`; the local
   7706 listener and its open `/health` are untouched. The mini's Caddy door fronts 7708. Contract: `docs/protocol.md` section 8.
 - **Health URL:** `http://127.0.0.1:7706/health` (loopback only, unauthenticated)
-  → `{"ok":true,"version":"<short sha>"}`. `make verify` probes it and exits non-zero if
+  → `{"ok":true,"version":"<short sha>","sync":{"enabled":…,"last_success":…,"pending":…}}`
+  (`ok` stays true with the Argo sync off). `make verify` probes it, warns when the sync is off and exits non-zero if
   the daemon is not live; `make version` prints the live `version` (exit 1 when unanswered).
 - **Logs:** `~/Library/Logs/walkingpad.log` and `walkingpad.err`; `make logs`
   prints a bounded tail of both (no `-f`). `/tmp/walkingpad.log` is stale — the
