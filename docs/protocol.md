@@ -246,28 +246,35 @@ The remote listener exists for the tailnet door: the mini's Caddy terminates TLS
 ```json
 {
   "connected": true,
-  "belt_state": "active",
+  "belt_state": "stopped",
   "mode": "manual",
-  "speed_kmh": 4.5,
+  "observed_at": "2026-05-17T13:24:11Z",
   "current_session": {
-    "uuid": "…",
+    "uuid": "5e4d3c2b-1a09-4f8e-9d7c-6b5a49382716",
     "started_at": "2026-05-17T13:22:11Z",
-    "duration_s": 754,
-    "distance_m": 942.0,
-    "steps": 1450,
-    "kcal": 38.2,
-    "avg_speed_kmh": 4.4,
-    "max_speed_kmh": 5.0,
-    "samples": [
-      {"ts":"…","speed_kmh":4.5,"steps":1450,"distance_m":942}
-    ]
+    "duration_s": 120,
+    "distance_m": 70,
+    "steps": 110,
+    "kcal": 0,
+    "avg_speed_kmh": 2.1,
+    "max_speed_kmh": 4.5,
+    "samples": []
   },
-  "today": { "duration_s": 4123, "distance_m": 5430, "steps": 8740, "kcal": 220 },
-  "device": { "name":"WalkingPad", "address":"AA:BB:…", "rssi": -56 }
+  "today": {
+    "duration_s": 0,
+    "distance_m": 0,
+    "steps": 0,
+    "kcal": 0
+  },
+  "device": {
+    "name": "WalkingPad",
+    "address": "00000000-0000-0000-0000-000000000001",
+    "rssi": -61
+  }
 }
 ```
 
-`samples` is a small ring of the last ~60 s — used by the menu-bar sparkline.
+`current_session.samples` is always `[]` here: the host sends no per-second ring on `/status`. A session's samples are served by `GET /sessions/:uuid`.
 
 After a connect, until the pad's first status frame arrives (about a second), `connected` is true and `belt_state` is `"unknown"`. `mode`, `speed_kmh` and `observed_at` are left out, because the previous connection's frame says nothing about the belt now. `/start` and `/speed` answer `503` and send nothing in that time, and also while the pad is not connected; `/stop` is always sent. A state byte the host does not know reads `"unknown(<byte>)"` instead. Golden file: `contracts/fixtures/status-no-frame.json`.
 
