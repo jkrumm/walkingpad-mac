@@ -2,7 +2,9 @@ title: "Swift code that cannot run goes, and the snapshots draw the real views"
 kind: chore
 prio: 0
 lane: apple
-after: [sw-wp-token-read, sw-wp-go-dead]
+after: [ sw-wp-token-read, sw-wp-go-dead ]
+issue: 11919
+outcome: done
 facts:
   why: |-
     The popover holds a speed chart that can never draw, because the host sends an empty list in every answer. A finished migration of default keys still runs. The menu bar snapshot draws a copy of the label, so a change to the label does not show there.
