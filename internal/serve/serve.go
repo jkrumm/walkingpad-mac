@@ -73,32 +73,10 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, version strin
 		}
 	}()
 
-	// One-shot: recompute duration_s for pre-window-logic sessions and clear
-	// their synced_at so Argo gets the corrected row on the next upload tick.
-	// Marker in daemon_meta makes this a no-op on subsequent startups.
-	backfillCtx, backfillCancel := context.WithTimeout(ctx, 30*time.Second)
-	if n, err := st.BackfillDurations(backfillCtx); err != nil {
-		log.Warn("backfill.durations_failed", "err", err)
-	} else if n > 0 {
-		log.Info("backfill.durations_done", "sessions_updated", n)
-	}
-	backfillCancel()
-
-	// One-shot: stitch adjacent closed sessions that were split by the
-	// pre-fix lifecycle (shutdown-close + fresh-open across `make up`).
-	// Uses the same resurrection window as the live manager so historical
-	// data ends up consistent with the new grouping rule.
-	stitchCtx, stitchCancel := context.WithTimeout(ctx, 30*time.Second)
 	resurrectWindow := session.ResurrectionWindow(cfg.Session.GapMinutes)
-	if n, err := st.StitchAdjacentSessions(stitchCtx, resurrectWindow); err != nil {
-		log.Warn("stitch.adjacent_failed", "err", err)
-	} else if n > 0 {
-		log.Info("stitch.adjacent_done", "sessions_merged", n, "window_min", resurrectWindow.Minutes())
-	}
-	stitchCancel()
 
 	// Startup sweep: drop short standalone sessions that can no longer be
-	// stitched (ended_at + resurrectWindow already past). Same sweep runs
+	// resurrected (ended_at + resurrectWindow already past). Same sweep runs
 	// periodically below — running it once at startup catches anything that
 	// accumulated while the daemon was off.
 	minDur := time.Duration(cfg.Session.MinDurationSeconds) * time.Second

@@ -75,12 +75,6 @@ func (s *Store) metaGet(ctx context.Context, key string) (value string, ok bool,
 	return value, true, nil
 }
 
-// metaHas reports whether daemon_meta carries the given key.
-func (s *Store) metaHas(ctx context.Context, key string) (bool, error) {
-	_, ok, err := s.metaGet(ctx, key)
-	return ok, err
-}
-
 // metaSet writes (or overwrites) a daemon_meta entry, on the db handle or
 // inside a transaction.
 func metaSet(ctx context.Context, exec sqlExec, key, value string) error {

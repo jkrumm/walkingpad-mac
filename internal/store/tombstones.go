@@ -9,10 +9,9 @@ import (
 )
 
 // Tombstone is a pending delete that the sync worker must propagate to Argo.
-// Rows are created by stitch (merged-away survivor row) and by the drop pass
-// (sub-threshold standalone session). Once Argo has DELETEd the upstream row,
-// the worker stamps synced_at. GCTombstones eventually removes rows whose
-// synced_at is older than the retention window.
+// Rows are created by the drop pass (sub-threshold standalone session). Once
+// Argo has DELETEd the upstream row, the worker stamps synced_at. GCTombstones
+// eventually removes rows whose synced_at is older than the retention window.
 type Tombstone struct {
 	UUID      string
 	DeletedAt time.Time
@@ -29,7 +28,7 @@ func (s *Store) WriteTombstone(ctx context.Context, uuid string, deletedAt time.
 }
 
 // writeTombstone is the shared body used by both Store.WriteTombstone (db
-// handle) and the in-tx call from stitch/drop paths.
+// handle) and the in-tx call of the drop pass.
 func writeTombstone(ctx context.Context, exec sqlExec, uuid string, deletedAt time.Time) error {
 	_, err := exec.ExecContext(ctx, `
 		INSERT INTO session_tombstones (uuid, deleted_at)

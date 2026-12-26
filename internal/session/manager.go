@@ -443,8 +443,7 @@ func continuesRun(last store.Sample, frame ble.Status, now time.Time) bool {
 
 // resurrectionWindow is the max age of a closed session's ended_at that still
 // counts as "same walk" when the next running frame arrives. Delegates to the
-// package-level helper so the historical-cleanup stitch in the store package
-// can apply the exact same rule.
+// package-level helper the drop sweep uses too.
 func (m *Manager) resurrectionWindow() time.Duration {
 	return ResurrectionWindow(m.cfg.GapMinutes)
 }
@@ -454,8 +453,8 @@ func (m *Manager) resurrectionWindow() time.Duration {
 // moment, now - ended_at already equals GapMinutes); we grant another
 // GapMinutes on top so the user can come back within roughly a gap-window
 // after the close was decided. Effective idle tolerance across a
-// close+resurrect is therefore 2× GapMinutes. Used at runtime by Manager
-// and at startup by store.StitchAdjacentSessions for historical merge.
+// close+resurrect is therefore 2× GapMinutes. Used by Manager and by the drop
+// sweep, which leaves a session alone while it can still be resurrected.
 func ResurrectionWindow(gapMinutes int) time.Duration {
 	return 2 * time.Duration(gapMinutes) * time.Minute
 }

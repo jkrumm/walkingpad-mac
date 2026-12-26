@@ -6,6 +6,28 @@ import (
 	"time"
 )
 
+// seedClosed inserts a closed session with the given samples. Totals are
+// assigned literally (no recompute) so tests can pre-stage the "pre-fix"
+// numbers they want to see fixed up.
+func seedClosed(t *testing.T, s *Store, uuid string, started time.Time, samples []Sample, ended time.Time, totals SessionTotals) int64 {
+	t.Helper()
+	ctx := context.Background()
+	id, err := s.OpenSession(ctx, uuid, started)
+	if err != nil {
+		t.Fatalf("OpenSession: %v", err)
+	}
+	for _, smp := range samples {
+		smp.SessionID = id
+		if _, err := s.AppendSample(ctx, smp); err != nil {
+			t.Fatalf("AppendSample: %v", err)
+		}
+	}
+	if err := s.CloseSession(ctx, id, ended, totals); err != nil {
+		t.Fatalf("CloseSession: %v", err)
+	}
+	return id
+}
+
 func TestDropShortStandaloneSessions_DropsShortAndEligibleOnly(t *testing.T) {
 	s := openTest(t)
 	ctx := context.Background()
