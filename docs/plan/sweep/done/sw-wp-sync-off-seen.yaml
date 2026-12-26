@@ -1,7 +1,9 @@
 title: "A host that runs without its upstream sync says so"
 kind: bug
 prio: 12
-after: [sw-wp-repairs-gone, sw-wp-api-edges, sw-wp-scripts]
+after: [ sw-wp-repairs-gone, sw-wp-api-edges, sw-wp-scripts ]
+issue: 11730
+outcome: done
 facts:
   why: |-
     When the token cannot be read at the start, the daemon runs without the sync until the next restart, which can be weeks away. Health, status and make verify say nothing. The walks are late, not lost.
