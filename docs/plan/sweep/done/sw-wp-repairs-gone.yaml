@@ -1,7 +1,9 @@
 title: "Two finished database repairs no longer ship"
 kind: chore
 prio: 0
-after: [sw-wp-counter-continues, sw-wp-ble-faults]
+after: [ sw-wp-counter-continues, sw-wp-ble-faults ]
+issue: 11171
+outcome: done
 facts:
   why: |-
     Two one-time repairs of rows from May 2026 still run a lookup at every start. Both markers are in the live database. They are 850 lines with their tests.
