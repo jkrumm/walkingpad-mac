@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -654,6 +655,51 @@ func TestSummary_StoreFailure(t *testing.T) {
 		t.Errorf("body leaks the store error: %s", body)
 	}
 }
+
+func TestInternalErrors_FixedBodyAndLoggedCause(t *testing.T) {
+	const cause = "driver detail"
+	tests := []struct {
+		name, method, path, event, msg string
+		body                           any
+		setup                          func(*rig) error
+	}{
+		{"status", "GET", "/status", "api.status_failed", "status failed", nil, closeStore},
+		{"sessions", "GET", "/sessions", "api.sessions_failed", "sessions failed", nil, closeStore},
+		{"session", "GET", "/sessions/abc", "api.session_failed", "session failed", nil, closeStore},
+		{"summary days", "GET", "/summary/days?from=2026-07-30&to=2026-07-30", "api.summary_days_failed", "summary days failed", nil, closeStore},
+		{"sync", "POST", "/sync/argo", "api.sync_failed", "sync failed", nil, func(r *rig) error {
+			r.syncer.err = errors.New(cause)
+			return nil
+		}},
+		{"command", "POST", "/stop", "api.command_failed", "belt command failed", nil, func(r *rig) error {
+			r.ctrl.err = errors.New(cause)
+			return nil
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			r := newRigLogged(t, Config{}, slog.New(slog.NewTextHandler(&logs, nil)))
+			if err := tc.setup(r); err != nil {
+				t.Fatal(err)
+			}
+			code, body := r.do(t, tc.method, tc.path, tc.body)
+			var got errorResponse
+			if err := json.Unmarshal(body, &got); err != nil {
+				t.Fatalf("decode %s: %v", body, err)
+			}
+			if code != 500 || got.Error != tc.msg {
+				t.Errorf("got %d %q, want 500 %q", code, got.Error, tc.msg)
+			}
+			r.srv.Close() // waits for the handler, so reading the log is race-free
+			if !strings.Contains(logs.String(), "msg="+tc.event) || !strings.Contains(logs.String(), "err=") {
+				t.Errorf("cause not logged as %s: %s", tc.event, logs.String())
+			}
+		})
+	}
+}
+
+func closeStore(r *rig) error { return r.store.Close() }
 
 // --- /summary/days ---------------------------------------------------------
 

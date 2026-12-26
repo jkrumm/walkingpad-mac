@@ -72,7 +72,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 	today, err := s.deps.Store.Summary(r.Context(), store.PeriodToday, time.Now())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, fmt.Sprintf("today summary: %v", err))
+		s.writeInternalError(w, r, "api.status_failed", "status failed", err)
 		return
 	}
 	resp.Today = summaryJSON{
@@ -111,7 +111,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	if connected && (frame.State.IsRunning() || frame.State.IsStarting()) {
 		if speed > 0 {
 			if err := s.deps.Controller.SetSpeed(r.Context(), speed); err != nil {
-				writeControllerError(w, err)
+				s.writeControllerError(w, r, err)
 				return
 			}
 		}
@@ -120,7 +120,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.deps.Controller.Start(r.Context(), speed); err != nil {
-		writeControllerError(w, err)
+		s.writeControllerError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, okResponse{OK: true})
@@ -128,7 +128,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 	if err := s.deps.Controller.Stop(r.Context()); err != nil {
-		writeControllerError(w, err)
+		s.writeControllerError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, okResponse{OK: true})
@@ -144,7 +144,7 @@ func (s *Server) handleSpeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.deps.Controller.SetSpeed(r.Context(), speed); err != nil {
-		writeControllerError(w, err)
+		s.writeControllerError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, okResponse{OK: true})
@@ -160,7 +160,7 @@ func (s *Server) handlePrefStartSpeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.deps.Controller.SetStartSpeed(r.Context(), speed); err != nil {
-		writeControllerError(w, err)
+		s.writeControllerError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, okResponse{OK: true})
@@ -190,7 +190,7 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 
 	sessions, err := s.deps.Store.ListSessions(r.Context(), limit, before)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.writeInternalError(w, r, "api.sessions_failed", "sessions failed", err)
 		return
 	}
 	out := sessionsListResponse{Sessions: make([]sessionJSON, 0, len(sessions))}
@@ -212,7 +212,7 @@ func (s *Server) handleGetSession(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "session not found")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.writeInternalError(w, r, "api.session_failed", "session failed", err, "uuid", uuid)
 		return
 	}
 
@@ -242,8 +242,7 @@ func (s *Server) handleSummary(w http.ResponseWriter, r *http.Request) {
 	}
 	sum, err := s.deps.Store.Summary(r.Context(), p, time.Now())
 	if err != nil {
-		s.deps.Logger.ErrorContext(r.Context(), "api.summary_failed", "period", string(p), "err", err)
-		writeError(w, http.StatusInternalServerError, "summary failed")
+		s.writeInternalError(w, r, "api.summary_failed", "summary failed", err, "period", string(p))
 		return
 	}
 	writeJSON(w, http.StatusOK, summaryResponse{
@@ -293,7 +292,7 @@ func (s *Server) handleSummaryDays(w http.ResponseWriter, r *http.Request) {
 
 	days, err := s.deps.Store.DailyTotals(r.Context(), from, to, loc)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.writeInternalError(w, r, "api.summary_days_failed", "summary days failed", err)
 		return
 	}
 	out := summaryDaysResponse{
@@ -318,7 +317,7 @@ func (s *Server) handleSyncArgo(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusServiceUnavailable, "argo sync disabled (no token)")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.writeInternalError(w, r, "api.sync_failed", "sync failed", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, syncResponse{Synced: synced, Failed: failed})
@@ -371,7 +370,14 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, errorResponse{Error: msg})
 }
 
-func writeControllerError(w http.ResponseWriter, err error) {
+// writeInternalError answers 500 with a fixed message and logs the cause: the
+// token listener hands bodies to tailnet clients, so they carry no Go error text.
+func (s *Server) writeInternalError(w http.ResponseWriter, r *http.Request, event, msg string, err error, attrs ...any) {
+	s.deps.Logger.ErrorContext(r.Context(), event, append(attrs, "err", err)...)
+	writeError(w, http.StatusInternalServerError, msg)
+}
+
+func (s *Server) writeControllerError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, ErrControllerUnavailable) {
 		writeError(w, http.StatusServiceUnavailable, "ble controller not connected")
 		return
@@ -384,7 +390,7 @@ func writeControllerError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusGatewayTimeout, err.Error())
 		return
 	}
-	writeError(w, http.StatusInternalServerError, err.Error())
+	s.writeInternalError(w, r, "api.command_failed", "belt command failed", err, "path", r.URL.Path)
 }
 
 func sessionToJSON(s store.Session) sessionJSON {
