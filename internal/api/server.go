@@ -52,6 +52,8 @@ type Config struct {
 	RequireToken bool
 	// Version is reported by /health.
 	Version string
+	// SyncEnabled says whether the Argo sync worker runs; /health reports it.
+	SyncEnabled bool
 	// Location decides which calendar day a session belongs to in
 	// /summary/days. Nil means the host's local time zone.
 	Location *time.Location

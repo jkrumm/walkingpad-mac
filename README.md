@@ -48,7 +48,7 @@ make verify
 2. Keeps the bundle it replaces in `~/.local/state/walkingpad/rollback/`.
 3. Installs `/Applications/WalkingPad.app`, installs the LaunchAgent on first run, and restarts it.
 
-`make version` prints the live sha. `make verify` exits non-zero when `/health` does not answer. To go back one version, run `make rollback`.
+`make version` prints the live sha. `make verify` exits non-zero when `/health` does not answer, and warns when the Argo sync is off. To go back one version, run `make rollback`.
 
 On the first run macOS asks for Bluetooth access. Allow it. If the prompt was missed, grant it under **System Settings → Privacy & Security → Bluetooth**.
 
@@ -153,7 +153,7 @@ curl "http://127.0.0.1:7706/summary/days?from=2026-11-01&to=2026-11-22"
 
 | Method and path | Purpose |
 |-|-|
-| `GET /health` | Version. The loopback listener needs no token; the remote listener requires one on every route. |
+| `GET /health` | Version and Argo sync state. The loopback listener needs no token; the remote listener requires one on every route. |
 | `GET /status` | Belt state, speed, distance, connection |
 | `POST /start` | Body `{"speed_kmh": 3.5}` optional. Waits about 4 to 5 s for the 3-2-1 ramp, then sets the speed. |
 | `POST /stop`, `POST /speed` | Stop; set speed in `0.5`–`6.0` km/h. Start and speed return 503 when the pad is not connected or has not reported its state yet. A stop cancels every start or speed request still waiting for the belt; those return 409. |

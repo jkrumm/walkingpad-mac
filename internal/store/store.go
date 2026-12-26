@@ -388,6 +388,33 @@ func (s *Store) UnsyncedSessions(ctx context.Context, limit int) ([]Session, err
 	return out, rows.Err()
 }
 
+// SyncState is how far the Argo upload is: the closed sessions still waiting and
+// the latest upload of any session (zero when none ever succeeded).
+type SyncState struct {
+	Pending    int64
+	LastSynced time.Time
+}
+
+// SyncState reads the upload state from the sessions, so it survives a restart.
+func (s *Store) SyncState(ctx context.Context) (SyncState, error) {
+	var (
+		out  SyncState
+		last sql.NullString
+	)
+	err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(CASE WHEN synced_at IS NULL AND ended_at IS NOT NULL THEN 1 END), MAX(synced_at)
+		FROM sessions`).Scan(&out.Pending, &last)
+	if err != nil {
+		return SyncState{}, fmt.Errorf("sync state: %w", err)
+	}
+	if last.Valid {
+		if out.LastSynced, err = parseTime(last.String); err != nil {
+			return SyncState{}, fmt.Errorf("sync state: %w", err)
+		}
+	}
+	return out, nil
+}
+
 // MarkSynced stamps synced_at on a session by UUID. Idempotent — calling twice
 // silently overwrites with the later timestamp.
 func (s *Store) MarkSynced(ctx context.Context, uuid string, syncedAt time.Time) error {

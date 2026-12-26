@@ -16,8 +16,18 @@ import (
 
 // --- /health ----------------------------------------------------------------
 
-func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, healthResponse{OK: true, Version: s.cfg.Version})
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	resp := healthResponse{OK: true, Version: s.cfg.Version}
+	state, err := s.deps.Store.SyncState(r.Context())
+	if err != nil {
+		s.deps.Logger.Warn("health.sync_state", "err", err)
+	} else {
+		resp.Sync = &healthSync{Enabled: s.cfg.SyncEnabled, Pending: state.Pending}
+		if !state.LastSynced.IsZero() {
+			resp.Sync.LastSuccess = state.LastSynced.UTC().Format(time.RFC3339Nano)
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // --- /status ----------------------------------------------------------------

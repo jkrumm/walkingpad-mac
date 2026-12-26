@@ -300,9 +300,10 @@ func newAPIServers(cfg config.Config, dataDir, version string, deps api.Deps, lo
 	local := deps
 	local.Logger = log.With("component", "api")
 	servers := []namedServer{{"api", api.New(api.Config{
-		Addr:    "127.0.0.1:" + strconv.Itoa(cfg.Daemon.HTTPPort),
-		Token:   cfg.Daemon.HTTPToken,
-		Version: version,
+		Addr:        "127.0.0.1:" + strconv.Itoa(cfg.Daemon.HTTPPort),
+		Token:       cfg.Daemon.HTTPToken,
+		Version:     version,
+		SyncEnabled: cfg.SyncEnabled(),
 	}, local)}}
 
 	if cfg.Daemon.RemotePort == 0 {
@@ -319,6 +320,7 @@ func newAPIServers(cfg config.Config, dataDir, version string, deps api.Deps, lo
 		Token:        token,
 		RequireToken: true,
 		Version:      version,
+		SyncEnabled:  cfg.SyncEnabled(),
 	}, remote)}), nil
 }
 

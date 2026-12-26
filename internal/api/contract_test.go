@@ -47,6 +47,7 @@ type contractCase struct {
 	body   any
 	status int
 	setup  func(t *testing.T, r *rig)
+	sync   bool // the server runs with the Argo sync on
 }
 
 // contractUUIDLive replaces the random UUID the session manager mints for the
@@ -56,6 +57,7 @@ const contractUUIDLive = "5e4d3c2b-1a09-4f8e-9d7c-6b5a49382716"
 func TestContractFixtures(t *testing.T) {
 	cases := []contractCase{
 		{name: "health", method: "GET", path: "/health", status: 200},
+		{name: "health-sync-on", method: "GET", path: "/health", status: 200, sync: true, setup: seedClosedSessions},
 		{name: "status-disconnected", method: "GET", path: "/status", status: 200},
 		statusCase("status-stopped", ble.BeltStopped, ble.ModeStandby, 0),
 		statusCase("status-starting", ble.BeltStarting2, ble.ModeManual, 0),
@@ -94,7 +96,7 @@ func TestContractFixtures(t *testing.T) {
 	for _, tc := range cases {
 		written[tc.name+".json"] = true
 		t.Run(tc.name, func(t *testing.T) {
-			r := newRig(t, "")
+			r := newRigWith(t, Config{SyncEnabled: tc.sync})
 			if tc.setup != nil {
 				tc.setup(t, r)
 			}

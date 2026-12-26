@@ -7,6 +7,15 @@ import Foundation
 public struct Health: Codable, Equatable, Sendable {
   public let ok: Bool
   public let version: String
+  /// Nil from a host that does not report it.
+  public let sync: SyncState?
+}
+
+/// Whether the host uploads to Argo, its last upload and the sessions still waiting.
+public struct SyncState: Codable, Equatable, Sendable {
+  public let enabled: Bool
+  public let lastSuccess: Date?
+  public let pending: Int
 }
 
 /// The body of every write route that succeeds: `{"ok":true}`.

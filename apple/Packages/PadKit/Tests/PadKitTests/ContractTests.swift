@@ -10,6 +10,7 @@ import Testing
   static var shapes: [String: any Codable.Type] {
     [
       "health": Health.self,
+      "health-sync-on": Health.self,
       "ok": Acknowledgement.self,
       "sync": SyncResult.self,
       "sessions": SessionList.self,

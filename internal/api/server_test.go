@@ -220,6 +220,22 @@ func TestHealth_AlwaysOpen(t *testing.T) {
 	}
 }
 
+func TestHealth_SyncState(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		r := newRigWith(t, Config{SyncEnabled: enabled})
+		seedClosedSessions(t, r)
+		code, body := r.do(t, "GET", "/health", nil)
+		var got healthResponse
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Fatal(err)
+		}
+		want := healthSync{Enabled: enabled, LastSuccess: contractT1.Add(time.Hour).Format(time.RFC3339Nano), Pending: 1}
+		if code != 200 || !got.OK || got.Sync == nil || *got.Sync != want {
+			t.Errorf("enabled=%v: code=%d body=%s", enabled, code, body)
+		}
+	}
+}
+
 // --- auth -------------------------------------------------------------------
 
 func TestAuth_RejectsMissingBearer(t *testing.T) {

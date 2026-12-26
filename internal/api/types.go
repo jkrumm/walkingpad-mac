@@ -6,6 +6,15 @@ package api
 type healthResponse struct {
 	OK      bool   `json:"ok"`
 	Version string `json:"version"`
+	// Sync is absent when the store cannot be read: health stays ok.
+	Sync *healthSync `json:"sync,omitempty"`
+}
+
+// healthSync says whether the Argo sync runs, so a host without it is not silent.
+type healthSync struct {
+	Enabled     bool   `json:"enabled"`
+	LastSuccess string `json:"last_success,omitempty"`
+	Pending     int64  `json:"pending"`
 }
 
 type okResponse struct {

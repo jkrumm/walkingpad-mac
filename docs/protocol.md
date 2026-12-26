@@ -214,7 +214,7 @@ The remote listener exists for the tailnet door: the mini's Caddy terminates TLS
 
 | Method & path | Body | Response | Notes |
 |-|-|-|-|
-| `GET /health` | — | `{"ok":true,"version":"…"}` | Unauthenticated. |
+| `GET /health` | — | `{"ok":true,"version":"…","sync":{"enabled":true,"last_success":"…","pending":0}}` | Unauthenticated. `sync.enabled` is false without an Argo token; `pending` counts closed sessions not yet uploaded; `last_success` is absent before the first upload. `ok` stays true either way. |
 | `GET /status` | — | live status object (see below) | Last frame from BLE + current session summary. |
 | `POST /start` | `{"speed_kmh":3.5}` (optional) | `{"ok":true}` | Switches to manual mode, starts the belt, **waits out the 3-2-1 ramp, then applies the speed** — the P1 drops set-speed sent while STOPPED/ramping and would settle at its stored START_SPEED pref otherwise, so the request blocks ~4-5 s. Idempotent: when the belt is already active or ramping, /start never re-sends the raw start frame (that halts a running P1) — it just waits for ACTIVE and sets speed (or no-ops if no speed given). |
 | `POST /stop` | — | `{"ok":true}` | `set_speed(0)`. Also cancels every `/start` and `/speed` request still in progress: each answers `409` with `cancelled by a stop` and sends nothing after the stop. After a stop during the ramp the belt may still start at the pad's own start speed, because the P1 drops a set-speed before ACTIVE. |

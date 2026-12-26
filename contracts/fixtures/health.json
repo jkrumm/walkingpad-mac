@@ -1,4 +1,8 @@
 {
   "ok": true,
-  "version": "test"
+  "version": "test",
+  "sync": {
+    "enabled": false,
+    "pending": 0
+  }
 }

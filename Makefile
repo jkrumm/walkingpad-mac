@@ -156,10 +156,13 @@ test: ## run all tests (script tests + Go race)
 	./scripts/test-build-app-bundle.sh
 	./scripts/test-install-macbook.sh
 	go test -race -count=1 ./...
-verify: ## probe the running daemon's /health — exit 0 = live and healthy
-	@curl -fsS http://127.0.0.1:$(HTTP_PORT)/health >/dev/null \
-	  && echo "walkingpad: live — /health OK" \
-	  || { echo "walkingpad: NOT live — /health failed" >&2; exit 1; }
+verify: ## probe the running daemon's /health — exit 0 = live and healthy; warns when the Argo sync is off
+	@body=$$(curl -fsS http://127.0.0.1:$(HTTP_PORT)/health) \
+	  || { echo "walkingpad: NOT live — /health failed" >&2; exit 1; }; \
+	  echo "walkingpad: live — /health OK"; \
+	  case "$$body" in *'"sync":{"enabled":false'*) \
+	    echo "walkingpad: WARNING — Argo sync is off, walks stay local: $$body" >&2 ;; \
+	  esac
 
 logs: ## print a bounded tail of the daemon logs in ~/Library/Logs, then exit
 	@for f in $(LOG_OUT) $(LOG_ERR); do \
