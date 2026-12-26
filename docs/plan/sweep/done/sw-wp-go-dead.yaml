@@ -1,7 +1,9 @@
 title: "Go code without a caller, repeated tests and references to a deleted document go"
 kind: chore
 prio: 0
-after: [sw-wp-sync-off-seen, sw-wp-first-frame]
+after: [ sw-wp-sync-off-seen, sw-wp-first-frame ]
+issue: 11735
+outcome: done
 facts:
   why: |-
     About 400 lines that only their own tests use, tests that repeat the listener matrix and the golden files, and 40 comments that point to a PRD.md which no longer exists.
