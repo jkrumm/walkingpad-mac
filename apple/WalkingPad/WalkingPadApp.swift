@@ -56,7 +56,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     settings.connectSaved()
     let store = store
     polling = Task { await store.run() }
-    HotkeyDefaults.migrate()
     hotkeys = HotkeyListener(store: store)
   }
 }

@@ -8,9 +8,18 @@ struct MenuBarLabel: View {
   let settings: SettingsModel
 
   var body: some View {
+    MenuBarTitle(store: store, values: settings.menuBarValues)
+  }
+}
+
+/// What the item draws for a choice of values; the snapshot harness draws it too.
+struct MenuBarTitle: View {
+  let store: PadStore
+  let values: MenuBarValues
+
+  var body: some View {
     let content = MenuBarContent(
-      phase: store.phase, status: store.status, speed: store.displayedSpeed,
-      values: settings.menuBarValues)
+      phase: store.phase, status: store.status, speed: store.displayedSpeed, values: values)
     Image(systemName: content.symbol)
     if let text = content.text {
       Text(text).monospacedDigit()

@@ -1,5 +1,4 @@
 import AppKit
-import Charts
 import PadKit
 import SwiftUI
 
@@ -62,7 +61,7 @@ private struct PopoverHeader: View {
   }
 }
 
-/// The current speed, the stepper and a sparkline of the last minute.
+/// The current speed, the stepper and the presets.
 private struct SpeedPanel: View {
   let store: PadStore
 
@@ -77,11 +76,6 @@ private struct SpeedPanel: View {
         Text("km/h").font(.title3).foregroundStyle(.secondary)
         Spacer()
         StepperButtons(store: store)
-      }
-      if let samples = store.status?.currentSession?.samples, samples.count > 1,
-        store.phase.isMoving
-      {
-        SpeedSparkline(samples: samples)
       }
       PresetRow(store: store)
     }
@@ -136,34 +130,6 @@ private struct PresetRow: View {
     .buttonStyle(.bordered)
     .controlSize(.small)
     .disabled(!(store.canChangeSpeed || store.canStart))
-  }
-}
-
-private struct SpeedSparkline: View {
-  let samples: [Sample]
-
-  /// A band around the minute's speeds, so a change of half a km/h is visible.
-  private var domain: ClosedRange<Double> {
-    let speeds = samples.map(\.speedKmh)
-    let low = max((speeds.min() ?? 0) - 1, 0)
-    return low...max((speeds.max() ?? 0) + 0.5, low + 1)
-  }
-
-  var body: some View {
-    Chart(Array(samples.enumerated()), id: \.offset) { item in
-      AreaMark(x: .value("Time", item.element.ts), y: .value("km/h", item.element.speedKmh))
-        .foregroundStyle(.tint.opacity(0.15))
-        .interpolationMethod(.monotone)
-      LineMark(x: .value("Time", item.element.ts), y: .value("km/h", item.element.speedKmh))
-        .foregroundStyle(.tint)
-        .interpolationMethod(.monotone)
-    }
-    .chartXAxis(.hidden)
-    .chartYAxis(.hidden)
-    .chartYScale(domain: domain)
-    .frame(height: 36)
-    .clipped()
-    .accessibilityLabel("Speed over the last minute")
   }
 }
 

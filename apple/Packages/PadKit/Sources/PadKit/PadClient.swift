@@ -42,10 +42,6 @@ public struct PadClient: Sendable {
     self.transport = transport
   }
 
-  public func health() async throws -> Health {
-    try await get("health")
-  }
-
   public func status() async throws -> Status {
     try await get("status")
   }
@@ -97,10 +93,6 @@ public struct PadClient: Sendable {
   public func setStartSpeed(_ speedKmh: Double) async throws {
     let _: Acknowledgement = try await send(
       "POST", "pref/start-speed", body: SpeedRequest(speedKmh: speedKmh))
-  }
-
-  public func syncArgo() async throws -> SyncResult {
-    try await send("POST", "sync/argo", body: SpeedRequest?.none)
   }
 
   // MARK: - Request plumbing

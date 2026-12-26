@@ -32,18 +32,15 @@
 
   }
 
-  /// What MenuBarLabel draws, side by side with the neighbours a menu bar has, so the width reads.
+  /// The menu bar title, side by side with the neighbours a menu bar has, so the width reads.
   struct MenuBarStrip: View {
     let store: PadStore
     let values: MenuBarValues
 
     var body: some View {
-      let content = MenuBarContent(
-        phase: store.phase, status: store.status, speed: store.displayedSpeed, values: values)
       HStack(spacing: 4) {
         Spacer()
-        Image(systemName: content.symbol)
-        if let text = content.text { Text(text).monospacedDigit() }
+        MenuBarTitle(store: store, values: values)
         Image(systemName: "wifi").padding(.leading, 10)
         Image(systemName: "battery.75percent")
         Text("Sun 22 Nov 14:05").padding(.leading, 6)

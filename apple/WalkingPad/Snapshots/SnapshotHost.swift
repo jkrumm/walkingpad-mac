@@ -65,21 +65,9 @@
       "current_session":{"uuid":"5e4d3c2b-1a09-4f8e-9d7c-6b5a49382716",\
       "started_at":"2026-11-20T09:15:00Z","duration_s":\(durationS),"distance_m":\(distanceM),\
       "steps":\(Int(distanceM * 1.43)),"kcal":\(Int(distanceM / 19.7)),"avg_speed_kmh":4.2,\
-      "max_speed_kmh":4.5,"samples":\(samples(durationS: durationS))},\
+      "max_speed_kmh":4.5,"samples":[]},\
       "today":\(today),"device":\(device)}
       """
-    }
-
-    /// The last minute, one sample a second, easing up to 4.5 km/h.
-    private static func samples(durationS: Int) -> String {
-      guard durationS > 60 else { return "[]" }
-      let start = Date(timeIntervalSince1970: 1_795_167_600)
-      let items = (0..<60).map { second -> String in
-        let speed = 4.0 + 0.5 * min(Double(second) / 40, 1)
-        let ts = WireCoding.formatDate(start.addingTimeInterval(Double(second)))
-        return #"{"ts":"\#(ts)","speed_kmh":\#(speed),"distance_m":0,"steps":0}"#
-      }
-      return "[\(items.joined(separator: ","))]"
     }
   }
 #endif

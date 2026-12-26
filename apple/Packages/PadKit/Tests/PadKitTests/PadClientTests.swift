@@ -45,8 +45,8 @@ final class FakeTransport: HTTPTransport, @unchecked Sendable {
   }
 
   @Test func noTokenSendsNoAuthorization() async throws {
-    let transport = FakeTransport(body: try Fixtures.data("health"))
-    _ = try await client(transport, token: "").health()
+    let transport = FakeTransport(body: try Fixtures.data("status-active"))
+    _ = try await client(transport, token: "").status()
     #expect(transport.requests.first?.value(forHTTPHeaderField: "Authorization") == nil)
   }
 
@@ -105,11 +105,6 @@ final class FakeTransport: HTTPTransport, @unchecked Sendable {
       #expect(request.url?.path() == write.path)
       #expect(request.httpBody.flatMap { String(bytes: $0, encoding: .utf8) } == write.body)
     }
-  }
-
-  @Test func syncArgoReturnsCounts() async throws {
-    let transport = FakeTransport(body: try Fixtures.data("sync"))
-    #expect(try await client(transport).syncArgo() == SyncResult(synced: 2, failed: 1))
   }
 
   @Test(arguments: [

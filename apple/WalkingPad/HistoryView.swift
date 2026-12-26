@@ -245,9 +245,8 @@ private struct DaySection: View {
   }
 
   private var title: String {
-    let calendar = Calendar.current
-    if calendar.isDateInToday(day.day) { return "Today" }
-    if calendar.isDateInYesterday(day.day) { return "Yesterday" }
+    if daysAgo == 0 { return "Today" }
+    if daysAgo == 1 { return "Yesterday" }
     let date = day.day.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
     guard daysAgo >= 2 else { return date }
     return "\(date) · \(daysAgo) days ago"

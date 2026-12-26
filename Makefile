@@ -28,8 +28,10 @@ SPM_CAP       := $(if $(CI),,--jobs $(SWIFT_JOBS))
 XCB_NICE      := $(if $(CI),,nice -n 10)
 XCB_CAP       := $(if $(CI),,-jobs $(SWIFT_JOBS) IDEBuildOperationMaxNumberOfConcurrentCompileTasks=$(SWIFT_JOBS))
 XCB           := $(XCB_NICE) xcodebuild $(XCB_CAP)
-# make snapshots: a separate Debug build with SNAPSHOT_HARNESS (own derived data, so the app that
-# check-apple builds never contains the harness); PNGs land in SNAP_DIR.
+# The offscreen snapshot harness compiles only with SNAPSHOT_HARNESS. CI sets it on check-apple so the harness cannot rot;
+# app-release never does. make snapshots is its own Debug build with it (own derived data, so a local check-apple build
+# stays free of the harness); PNGs land in SNAP_DIR.
+SNAP_FLAGS    := SWIFT_ACTIVE_COMPILATION_CONDITIONS='$$(inherited) SNAPSHOT_HARNESS'
 SNAP_APP      := apple/.dd-snap/Build/Products/Debug/WalkingPad.app
 SNAP_DIR      ?= apple/.snapshots
 # make app-release: the Developer ID signed and notarized menu bar app. It is built where the repo lives and kept under
@@ -74,7 +76,8 @@ check-fast: ## the lead's tier, no xcodebuild: gofmt, vet, golangci-lint, go tes
 check-apple: ## xcodegen + xcodebuild of apple/WalkingPad through scripts/apple-slot.sh (one Xcode job on the mini)
 	cd apple && "$$(../$(TOOLS) xcodegen)" generate --quiet
 	$(APPLE_SLOT) $(XCB) -project apple/WalkingPad.xcodeproj -scheme WalkingPad -configuration Debug \
-	  -destination 'platform=macOS' -derivedDataPath apple/.dd CODE_SIGNING_ALLOWED=NO build
+	  -destination 'platform=macOS' -derivedDataPath apple/.dd CODE_SIGNING_ALLOWED=NO \
+	  $(if $(CI),$(SNAP_FLAGS)) build
 
 lint-swift: ## swift format lint + SwiftLint (pinned by scripts/tools.sh) over apple/
 	swift format lint --strict -r $(SWIFT_FILES)
@@ -88,7 +91,7 @@ snapshots: ## draw the popover in every state and Settings, light and dark, offs
 	cd apple && "$$(../$(TOOLS) xcodegen)" generate --quiet
 	$(APPLE_SLOT) $(XCB) -project apple/WalkingPad.xcodeproj -scheme WalkingPad -configuration Debug \
 	  -destination 'platform=macOS' -derivedDataPath apple/.dd-snap CODE_SIGNING_ALLOWED=NO \
-	  SWIFT_ACTIVE_COMPILATION_CONDITIONS='$$(inherited) SNAPSHOT_HARNESS' build
+	  $(SNAP_FLAGS) build
 	home=$$(mktemp -d) && trap 'rm -r "$$home"' EXIT && \
 	  HOME="$$home" CFFIXED_USER_HOME="$$home" $(SNAP_APP)/Contents/MacOS/WalkingPad --ui-snapshot "$(SNAP_DIR)"
 

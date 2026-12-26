@@ -28,25 +28,6 @@ extension KeyboardShortcuts.Name {
   @MainActor var isDefault: Bool { KeyboardShortcuts.getShortcut(for: self) == initialShortcut }
 }
 
-/// Hands the stored shortcuts to PadKit's `HotkeyMigration`, which resets one that still equals a
-/// previous default (the rule and its tests live there).
-enum HotkeyDefaults {
-  @MainActor
-  static func migrate(defaults: UserDefaults = .standard) {
-    // The shipped Names carry the initial shortcut a reset restores; a Name rebuilt from its string would not.
-    let names = Dictionary(
-      uniqueKeysWithValues: KeyboardShortcuts.Name.all.map { ($0.rawValue, $0) })
-    HotkeyMigration.migrate(
-      defaults: defaults,
-      stored: { name in
-        names[name].flatMap { KeyboardShortcuts.getShortcut(for: $0) }.map {
-          HotkeyBinding(keyCode: $0.carbonKeyCode, modifiers: $0.carbonModifiers)
-        }
-      },
-      reset: { name in names[name].map { KeyboardShortcuts.reset($0) } })
-  }
-}
-
 /// Forwards each press to the store. Every press runs on its own, so a held speed key queues
 /// speeds the store coalesces instead of waiting for each request.
 @MainActor
