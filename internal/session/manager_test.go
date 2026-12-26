@@ -1051,6 +1051,43 @@ func TestManager_MaxSpeedTracksInterFrameMotion(t *testing.T) {
 	}
 }
 
+// TestManager_CloseClampsMaxToAvgWhenInverted proves the close-time clamp in
+// closeLocked: when the session average exceeds the recorded peak, max_speed is
+// raised to the average. Frames 20 s apart sit outside the derived-speed window
+// (runningGapMaxSeconds), so the peak stays at the 2.0 km/h setpoint while 40 m
+// over 40 s of active time averages 3.6 km/h.
+func TestManager_CloseClampsMaxToAvgWhenInverted(t *testing.T) {
+	ctx := context.Background()
+	st := newTestStore(t)
+	m := newTestManager(t, st)
+
+	base := time.Date(2026, 5, 17, 13, 0, 0, 0, time.UTC)
+	if err := m.Ingest(ctx, running(2.0, 0, 0), base); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Ingest(ctx, running(2.0, 20, 0), base.Add(20*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Ingest(ctx, running(2.0, 40, 0), base.Add(40*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Tick(ctx, base.Add(5*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
+	sessions, _ := st.ListSessions(ctx, 10, time.Time{})
+	if len(sessions) != 1 {
+		t.Fatalf("want 1 session, got %d", len(sessions))
+	}
+	got := sessions[0]
+	if got.AvgSpeedKmh <= 2.0 {
+		t.Fatalf("setup: avg_speed = %g, must exceed the 2.0 km/h setpoint for the clamp to apply", got.AvgSpeedKmh)
+	}
+	if got.MaxSpeedKmh < got.AvgSpeedKmh {
+		t.Errorf("max_speed = %g, want ≥ avg_speed %g (close-time clamp)", got.MaxSpeedKmh, got.AvgSpeedKmh)
+	}
+}
+
 // TestManager_MaxSpeedIgnoresGlitchSpikes proves the derived-speed pass
 // rejects implausible single-frame spikes (counter glitches that would
 // otherwise peg max_speed at hundreds of km/h). A glitch frame must not
