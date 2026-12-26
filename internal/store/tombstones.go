@@ -3,32 +3,20 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 )
 
 // Tombstone is a pending delete that the sync worker must propagate to Argo.
 // Rows are created by the drop pass (sub-threshold standalone session). Once
-// Argo has DELETEd the upstream row, the worker stamps synced_at. GCTombstones
-// eventually removes rows whose synced_at is older than the retention window.
+// Argo has DELETEd the upstream row, the worker stamps synced_at.
 type Tombstone struct {
-	UUID      string
-	DeletedAt time.Time
-	SyncedAt  sql.NullTime
+	UUID string
 }
 
-// WriteTombstone records that the given uuid should be deleted on Argo.
-// Safe to call inside an existing transaction via WriteTombstoneTx.
-// Idempotent: re-writing an existing uuid refreshes deleted_at and clears
-// synced_at (the latter forces a re-attempt — useful if the upstream row
-// reappeared somehow).
-func (s *Store) WriteTombstone(ctx context.Context, uuid string, deletedAt time.Time) error {
-	return writeTombstone(ctx, s.db, uuid, deletedAt)
-}
-
-// writeTombstone is the shared body used by both Store.WriteTombstone (db
-// handle) and the in-tx call of the drop pass.
+// writeTombstone records that the given uuid should be deleted on Argo, inside
+// the drop pass's transaction. Re-writing an existing uuid refreshes deleted_at
+// and clears synced_at, which forces a re-attempt.
 func writeTombstone(ctx context.Context, exec sqlExec, uuid string, deletedAt time.Time) error {
 	_, err := exec.ExecContext(ctx, `
 		INSERT INTO session_tombstones (uuid, deleted_at)
@@ -57,7 +45,7 @@ func (s *Store) UnsyncedTombstones(ctx context.Context, limit int) ([]Tombstone,
 		limit = 100
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT uuid, deleted_at, synced_at
+		SELECT uuid
 		FROM session_tombstones
 		WHERE synced_at IS NULL
 		ORDER BY deleted_at ASC
@@ -71,24 +59,9 @@ func (s *Store) UnsyncedTombstones(ctx context.Context, limit int) ([]Tombstone,
 
 	var out []Tombstone
 	for rows.Next() {
-		var (
-			t         Tombstone
-			deletedAt string
-			syncedAt  sql.NullString
-		)
-		if err := rows.Scan(&t.UUID, &deletedAt, &syncedAt); err != nil {
+		var t Tombstone
+		if err := rows.Scan(&t.UUID); err != nil {
 			return nil, err
-		}
-		t.DeletedAt, err = parseTime(deletedAt)
-		if err != nil {
-			return nil, err
-		}
-		if syncedAt.Valid {
-			parsed, err := parseTime(syncedAt.String)
-			if err != nil {
-				return nil, err
-			}
-			t.SyncedAt = sql.NullTime{Time: parsed, Valid: true}
 		}
 		out = append(out, t)
 	}
@@ -96,8 +69,7 @@ func (s *Store) UnsyncedTombstones(ctx context.Context, limit int) ([]Tombstone,
 }
 
 // MarkTombstoneSynced stamps synced_at on the tombstone for uuid. Returns
-// ErrNotFound if the uuid has no tombstone (which means the worker raced
-// with GC — safe to ignore at the call site).
+// ErrNotFound if the uuid has no tombstone.
 func (s *Store) MarkTombstoneSynced(ctx context.Context, uuid string, syncedAt time.Time) error {
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE session_tombstones SET synced_at = ? WHERE uuid = ?`,
@@ -111,36 +83,4 @@ func (s *Store) MarkTombstoneSynced(ctx context.Context, uuid string, syncedAt t
 		return ErrNotFound
 	}
 	return nil
-}
-
-// GCTombstones deletes synced tombstones whose synced_at is older than
-// olderThan. Run as a periodic housekeeping pass; returns the count removed.
-// Unsynced tombstones are never collected — they must drain to Argo first.
-func (s *Store) GCTombstones(ctx context.Context, olderThan time.Time) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `
-		DELETE FROM session_tombstones
-		WHERE synced_at IS NOT NULL AND synced_at < ?`,
-		formatTime(olderThan),
-	)
-	if err != nil {
-		return 0, fmt.Errorf("gc tombstones: %w", err)
-	}
-	n, _ := res.RowsAffected()
-	return n, nil
-}
-
-// HasTombstone reports whether the given uuid has a tombstone row (synced or
-// not). Used by tests; not part of the runtime hot path.
-func (s *Store) HasTombstone(ctx context.Context, uuid string) (bool, error) {
-	var v string
-	err := s.db.QueryRowContext(ctx,
-		`SELECT uuid FROM session_tombstones WHERE uuid = ?`, uuid,
-	).Scan(&v)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return false, nil
-		}
-		return false, err
-	}
-	return true, nil
 }

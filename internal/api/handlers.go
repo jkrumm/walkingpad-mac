@@ -65,7 +65,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 			Kcal:        cur.Kcal,
 			AvgSpeedKmh: cur.AvgSpeedKmh,
 			MaxSpeedKmh: cur.MaxSpeedKmh,
-			// Samples ring is wired up in step 6 alongside the BLE loop.
+			// Always empty; the samples are served by GET /sessions/{uuid}.
 			Samples: []sampleJSON{},
 		}
 	}
@@ -325,7 +325,7 @@ func (s *Server) handleSyncArgo(w http.ResponseWriter, r *http.Request) {
 
 // --- shared --------------------------------------------------------------
 
-// validatedSpeed enforces PRD §8 §POST /speed: 0.5–6.0 inclusive, rounded to
+// validatedSpeed enforces docs/protocol.md §8, POST /speed: 0.5–6.0 inclusive, rounded to
 // 0.1. Returns (rounded, true) on success; on failure writes the 400 response
 // and returns (_, false).
 func validatedSpeed(w http.ResponseWriter, raw float64) (float64, bool) {

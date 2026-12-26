@@ -18,7 +18,6 @@ type fakeClient struct {
 	writes      [][]byte
 	disconnects int
 	onStatus    StatusHandler
-	onErr       ErrorHandler //nolint:unused // captured for completeness; tests don't drive errors
 }
 
 func (c *fakeClient) Write(b []byte) bool {
@@ -59,12 +58,14 @@ type fakeDialer struct {
 	pickCalls  atomic.Int32
 	pickResult Discovered
 	pickErr    error
+	dialedAddr atomic.Pointer[string]
 
 	current atomic.Pointer[fakeClient]
 }
 
-func (d *fakeDialer) Dial(_ context.Context, _ string, onStatus StatusHandler, onErr ErrorHandler) (LinkClient, error) {
+func (d *fakeDialer) Dial(_ context.Context, addr string, onStatus StatusHandler, _ ErrorHandler) (LinkClient, error) {
 	d.dialCalls.Add(1)
+	d.dialedAddr.Store(&addr)
 	failNow := d.dialFailFor.Load() > 0
 	if failNow {
 		d.dialFailFor.Add(-1)
@@ -75,7 +76,7 @@ func (d *fakeDialer) Dial(_ context.Context, _ string, onStatus StatusHandler, o
 	if failNow {
 		return nil, d.dialErr
 	}
-	c := &fakeClient{onStatus: onStatus, onErr: onErr}
+	c := &fakeClient{onStatus: onStatus}
 	d.current.Store(c)
 	return c, nil
 }
@@ -130,8 +131,8 @@ func TestLink_InitialConnectAndPoll(t *testing.T) {
 	if !waitUntil(200*time.Millisecond, link.Connected) {
 		t.Fatal("link never connected")
 	}
-	if link.BoundAddress() != "abc" {
-		t.Errorf("bound addr = %q", link.BoundAddress())
+	if got := *dialer.dialedAddr.Load(); got != "abc" {
+		t.Errorf("dialed addr = %q", got)
 	}
 
 	// Wait for several poll ticks to confirm ask_stats is going out.
@@ -281,8 +282,8 @@ func TestLink_ScanPickedAddressBoundCorrectly(t *testing.T) {
 	if !waitUntil(500*time.Millisecond, link.Connected) {
 		t.Fatalf("link never connected; picks=%d dials=%d", dialer.pickCalls.Load(), dialer.dialCalls.Load())
 	}
-	if link.BoundAddress() != "picked-1" {
-		t.Errorf("bound = %q, want picked-1", link.BoundAddress())
+	if got := *dialer.dialedAddr.Load(); got != "picked-1" {
+		t.Errorf("dialed = %q, want picked-1", got)
 	}
 	if dialer.pickCalls.Load() < 1 {
 		t.Errorf("Pick was not called; got %d", dialer.pickCalls.Load())

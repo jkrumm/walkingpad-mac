@@ -79,7 +79,7 @@ func (c *controller) Start(ctx context.Context, speedKmh float64) error {
 	return c.startAtSpeed(ctx, speedKmh)
 }
 
-// Stop sends set-speed 0 (PRD §8 — confirmed on hardware to halt the belt) and
+// Stop sends set-speed 0 (docs/protocol.md §8 — confirmed on hardware to halt the belt) and
 // cancels every start and speed command that has not finished, also when the
 // stop frame itself cannot be sent.
 //
@@ -104,7 +104,7 @@ func (c *controller) SetSpeed(ctx context.Context, speedKmh float64) error {
 }
 
 // SetStartSpeed writes the PrefStartSpeed preference. The wire encoding is
-// speed × 10 (single byte slot in the 10-byte pref frame, see PRD §4.3).
+// speed × 10 (single byte slot in the 10-byte pref frame, see docs/protocol.md §4.3).
 func (c *controller) SetStartSpeed(_ context.Context, speedKmh float64) error {
 	value := uint32(math.Round(speedKmh * 10))
 	return c.send(ble.EncodeSetPref(ble.PrefStartSpeed, 0, value))

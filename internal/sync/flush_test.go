@@ -79,8 +79,8 @@ func walkThenClose(t *testing.T, argo *flushArgo, flushTimeout time.Duration) (*
 		t.Fatalf("Ingest: %v", err)
 	}
 	live.tick(ctx)
-	if err := mgr.ForceClose(ctx, now.Add(time.Minute)); err != nil {
-		t.Fatalf("ForceClose: %v", err)
+	if err := mgr.Tick(ctx, now.Add(16*time.Minute)); err != nil {
+		t.Fatalf("Tick: %v", err)
 	}
 	return live, uploads
 }

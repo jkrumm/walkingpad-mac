@@ -23,7 +23,7 @@ type LinkConfig struct {
 	// ScanTimeout caps each scan-and-pick. Default 8 s.
 	ScanTimeout time.Duration
 
-	// PollInterval is the ask_stats cadence. Default 1 s (PRD §4.5; never go
+	// PollInterval is the ask_stats cadence. Default 1 s (docs/protocol.md §4.5; never go
 	// below 1 s — the pad drops frames above ~1.4 Hz).
 	PollInterval time.Duration
 
@@ -80,7 +80,6 @@ type Link struct {
 
 	mu        sync.Mutex
 	client    LinkClient
-	boundAddr string
 	connected atomic.Bool
 	lastFrame atomic.Int64 // unix nanos; updated from the notification thread
 }
@@ -116,13 +115,6 @@ func (l *Link) WithDialer(d LinkDialer) *Link { l.dialer = d; return l }
 
 // Connected reports whether the Link currently holds an active BLE connection.
 func (l *Link) Connected() bool { return l.connected.Load() }
-
-// BoundAddress returns the address Link is currently connected to (or empty).
-func (l *Link) BoundAddress() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.boundAddr
-}
 
 // Send queues a command frame. Returns ErrLinkDisconnected if no link is held;
 // returns nil if the frame was accepted by the rate-limited writer.
@@ -180,7 +172,6 @@ func (l *Link) Run(ctx context.Context) error {
 		attempt = 0
 		l.mu.Lock()
 		l.client = client
-		l.boundAddr = addr
 		l.mu.Unlock()
 		l.connected.Store(true)
 		l.lastFrame.Store(time.Now().UnixNano())
@@ -295,14 +286,22 @@ func (defaultDialer) Dial(ctx context.Context, addr string, onStatus StatusHandl
 }
 
 func (defaultDialer) Pick(ctx context.Context, timeout time.Duration) (Discovered, error) {
+	return Pick(ctx, timeout)
+}
+
+// ErrNoWalkingPad means a scan finished without finding a pad.
+var ErrNoWalkingPad = errors.New("ble: no WalkingPad found")
+
+// Pick scans for timeout and returns the pad with the strongest signal; a tie
+// goes to the one advertising the service UUID.
+func Pick(ctx context.Context, timeout time.Duration) (Discovered, error) {
 	found, err := Scan(ctx, timeout)
 	if err != nil {
 		return Discovered{}, fmt.Errorf("scan: %w", err)
 	}
 	if len(found) == 0 {
-		return Discovered{}, fmt.Errorf("no WalkingPad found in %s", timeout)
+		return Discovered{}, fmt.Errorf("%w in %s", ErrNoWalkingPad, timeout)
 	}
-	// Strongest RSSI first; ties broken by service-UUID match.
 	sort.Slice(found, func(i, j int) bool {
 		if found[i].RSSI != found[j].RSSI {
 			return found[i].RSSI > found[j].RSSI

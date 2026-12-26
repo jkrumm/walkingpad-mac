@@ -254,33 +254,6 @@ func TestManager_PauseWithinGraceDoesNotBump(t *testing.T) {
 
 // --- shutdown / tick --------------------------------------------------------
 
-func TestManager_ForceCloseUsesLastRunningTs(t *testing.T) {
-	ctx := context.Background()
-	st := newTestStore(t)
-	m := newTestManager(t, st)
-
-	base := time.Date(2026, 5, 17, 13, 0, 0, 0, time.UTC)
-	_ = m.Ingest(ctx, running(4.0, 0, 0), base)
-	_ = m.Ingest(ctx, running(4.0, 5, 6), base.Add(1*time.Second))
-
-	shutdownAt := base.Add(5 * time.Minute)
-	if err := m.ForceClose(ctx, shutdownAt); err != nil {
-		t.Fatal(err)
-	}
-	if m.HasOpenSession() {
-		t.Fatal("ForceClose must close the session")
-	}
-
-	sessions, _ := st.ListSessions(ctx, 10, time.Time{})
-	if !sessions[0].EndedAt.Valid {
-		t.Fatal("ended_at must be set")
-	}
-	want := base.Add(1 * time.Second)
-	if !sessions[0].EndedAt.Time.Equal(want) {
-		t.Errorf("ended_at = %v, want lastRunningTs %v", sessions[0].EndedAt.Time, want)
-	}
-}
-
 func TestManager_TickClosesIdleSession(t *testing.T) {
 	ctx := context.Background()
 	st := newTestStore(t)
@@ -304,6 +277,14 @@ func TestManager_TickClosesIdleSession(t *testing.T) {
 	}
 	if m.HasOpenSession() {
 		t.Fatal("Tick beyond gap must close")
+	}
+	sessions, _ := st.ListSessions(ctx, 10, time.Time{})
+	if !sessions[0].EndedAt.Valid {
+		t.Fatal("ended_at must be set")
+	}
+	want := base.Add(1 * time.Second)
+	if !sessions[0].EndedAt.Time.Equal(want) {
+		t.Errorf("ended_at = %v, want lastRunningTs %v", sessions[0].EndedAt.Time, want)
 	}
 }
 
@@ -668,7 +649,7 @@ func TestShutdownThenResume_ContinuesOpenSession(t *testing.T) {
 		t.Fatalf("setup: distance = %g, want 1000", m1.cur.totalDistanceM)
 	}
 
-	// Simulate `make up` restart: drop the manager without ForceClose.
+	// Simulate `make up` restart: drop the manager, the session still open.
 	m2 := newTestManager(t, st)
 	if err := m2.Resume(ctx, base.Add(30*time.Second)); err != nil {
 		t.Fatal(err)
@@ -699,7 +680,7 @@ func TestShutdownThenResume_ContinuesOpenSession(t *testing.T) {
 		t.Fatalf("want 1 session, got %d", len(sessions))
 	}
 	if sessions[0].EndedAt.Valid {
-		t.Error("session row must still be open after restart-without-ForceClose")
+		t.Error("session row must still be open after restart")
 	}
 }
 
@@ -1109,43 +1090,5 @@ func TestManager_MaxSpeedIgnoresGlitchSpikes(t *testing.T) {
 	}
 	if got.AvgSpeedKmh > got.MaxSpeedKmh {
 		t.Errorf("physically impossible: avg %g > max %g", got.AvgSpeedKmh, got.MaxSpeedKmh)
-	}
-}
-
-// TestManager_CloseClampsMaxToAvgWhenInverted is a belt-and-suspenders guard:
-// even if the derived-speed pass missed (e.g. across a multi-tick outage
-// rebuilt from persisted samples), the close path raises max to avg so the
-// stored row is never physically impossible.
-func TestManager_CloseClampsMaxToAvgWhenInverted(t *testing.T) {
-	ctx := context.Background()
-	st := newTestStore(t)
-	m := newTestManager(t, st)
-
-	base := time.Date(2026, 5, 17, 13, 0, 0, 0, time.UTC)
-	// Open a session.
-	if err := m.Ingest(ctx, running(4.0, 0, 0), base); err != nil {
-		t.Fatal(err)
-	}
-	// Force the in-memory state into the impossible shape directly to simulate
-	// a path the derived-speed pass cannot catch. distanceM/activeS will give
-	// avg ≈ 5.4 km/h while max stays at 4.0.
-	m.mu.Lock()
-	m.cur.maxSpeedKmh = 4.0
-	m.cur.totalDistanceM = 90.0
-	m.cur.activeWindowStart = base
-	m.cur.closedActiveS = 0
-	m.mu.Unlock()
-	// Close at +60 s.
-	if err := m.Ingest(ctx, stopped(), base.Add(60*time.Second)); err != nil {
-		t.Fatal(err)
-	}
-
-	sessions, _ := st.ListSessions(ctx, 10, time.Time{})
-	got := sessions[0]
-	if got.AvgSpeedKmh > got.MaxSpeedKmh {
-		t.Errorf("close-time clamp failed: avg %g > max %g", got.AvgSpeedKmh, got.MaxSpeedKmh)
-	}
-	if got.MaxSpeedKmh < got.AvgSpeedKmh {
-		t.Errorf("max %g must be raised to at least avg %g", got.MaxSpeedKmh, got.AvgSpeedKmh)
 	}
 }

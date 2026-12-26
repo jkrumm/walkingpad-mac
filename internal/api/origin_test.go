@@ -35,7 +35,7 @@ func TestLocalListenerRefusesBrowsers(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r := newRig(t, "")
+			r := newRig(t)
 			body := strings.NewReader("")
 			if tt.method == "POST" {
 				body = strings.NewReader(speed)

@@ -12,7 +12,7 @@ import (
 
 // Load resolves the configuration in three layers:
 //
-//  1. PRD §11 defaults from Default().
+//  1. Defaults from Default().
 //  2. TOML at path, if it exists. A missing file is not an error — the daemon
 //     runs on defaults until the user drops one in.
 //  3. Environment-variable overrides for the small operational set (KSWP_*).

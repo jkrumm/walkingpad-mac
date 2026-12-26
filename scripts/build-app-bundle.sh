@@ -6,7 +6,7 @@
 # Why this script exists: macOS CoreBluetooth silently denies bare CLI binaries.
 # The daemon must run from a .app bundle whose Info.plist declares the
 # NSBluetoothAlwaysUsageDescription + NSBluetoothPeripheralUsageDescription
-# strings. See PRD §12.
+# strings. See docs/protocol.md, "macOS Bluetooth permission and deployment".
 #
 # The bundle is signed with the Developer ID identity when the machine has one, ad-hoc
 # otherwise (see the signing block below for why the difference matters to Bluetooth).

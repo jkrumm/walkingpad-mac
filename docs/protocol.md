@@ -224,7 +224,7 @@ The remote listener exists for the tailnet door: the mini's Caddy terminates TLS
 | `GET /sessions/:uuid` | — | full session + samples | |
 | `GET /summary?period=today\|week\|month\|all` | — | aggregates | For totals views. An unknown `period` returns 400; a database fault returns 500. |
 | `GET /summary/days?from=YYYY-MM-DD&to=YYYY-MM-DD` | — | one total per calendar day | For the app's History chart. See below. |
-| `POST /sync/argo` | — | `{"synced":N,"failed":M}` | Manual trigger (otherwise every 60 s, and as soon as the live push sees a session close, before it reports `ended`). |
+| `POST /sync/argo` | — | `{"synced":N,"failed":M}` | Manual trigger (otherwise every 60 s, and as soon as the live push sees a session close, before it reports `ended`). Any failed item makes the call fail with `500`; it stays queued for the next tick. |
 
 ### Totals per day (`GET /summary/days`)
 

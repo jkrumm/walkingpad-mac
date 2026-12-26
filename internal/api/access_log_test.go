@@ -46,7 +46,7 @@ func TestAccessLog_SuccessfulGetIsSilentAtInfo(t *testing.T) {
 		t.Errorf("POST /stop: want one info line, got %d in %q", n, out.String())
 	}
 
-	r.rawDo(t, "GET", "/status") // no bearer: refused
+	r.bearerDo(t, "GET", "/status", "") // no bearer: refused
 	if n := strings.Count(out.String(), "status=401"); n != 1 {
 		t.Errorf("GET /status without bearer: want one info line with status=401, got %q", out.String())
 	}

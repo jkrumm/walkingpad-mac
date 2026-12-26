@@ -118,7 +118,7 @@ Before changing anything under `apple/`, Read `apple/AGENTS.md`: the client's ru
 ## Coding conventions
 
 - **Strong typing.** No `interface{}` / `any` unless justified at a true protocol boundary. Use typed enums (`type BeltState uint8`) for everything that maps to a fixed wire value.
-- **Table-driven tests.** Especially in `ble/frames` — every opcode + every fixture from the PRD goes in a table.
+- **Table-driven tests.** Especially in `ble/frames` — every opcode + every fixture from docs/protocol.md §4 goes in a table.
 - **Errors are returned, not logged-and-swallowed.** Wrap with `fmt.Errorf("…: %w", err)`. Log at the top of the call stack.
 - **No goroutine without a context.** Every long-running goroutine takes a `ctx context.Context` and respects cancellation. The daemon's `serve` command wires a single root context with signal handlers.
 - **Atomic state.** Shared state (last status frame, current session) is owned by a single goroutine; other readers go through a channel or a mutex-guarded accessor. No "just one quick mutex" sprinkled in handlers.

@@ -1,4 +1,5 @@
-// Package api owns the loopback HTTP server defined in PRD §8.
+// Package api owns the loopback HTTP server defined in
+// docs/protocol.md §8.
 //
 // The server is loopback-only by design (no TLS). Routes that need to write to
 // the belt go through the Controller port; live status reads go through
@@ -25,7 +26,7 @@ import (
 
 // Errors returned across handler / port boundaries.
 var (
-	// ErrControllerUnavailable signals the BLE writer is not wired up yet.
+	// ErrControllerUnavailable signals the BLE link is down.
 	// Handlers translate to HTTP 503.
 	ErrControllerUnavailable = errors.New("ble controller unavailable")
 	// ErrStopped ends a start or speed command that a later stop cancelled.

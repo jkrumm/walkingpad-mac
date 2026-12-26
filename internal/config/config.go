@@ -1,7 +1,6 @@
 // Package config owns the daemon's runtime configuration.
 //
-// Resolution order: defaults → TOML file → environment variables. See PRD §11
-// for the schema and AGENTS.md "Argo integration" for the token model (env or
+// Resolution order: defaults → TOML file → environment variables. See AGENTS.md "Argo integration" for the token model (env or
 // inline only — no shellout to `op` from the binary).
 package config
 
@@ -10,10 +9,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
-// Config is the resolved daemon configuration. Field tags map to TOML keys per
-// PRD §11.
+// Config is the resolved daemon configuration. Field tags map to TOML keys.
 type Config struct {
 	Device  Device  `toml:"device"`
 	Daemon  Daemon  `toml:"daemon"`
@@ -43,7 +42,7 @@ type Daemon struct {
 	LogLevel       string `toml:"log_level"`
 }
 
-// Session holds the session-grouping policy (PRD §7).
+// Session holds the session-grouping policy (docs/protocol.md §7).
 type Session struct {
 	GapMinutes          int `toml:"gap_minutes"`
 	ResumeWithinSeconds int `toml:"resume_within_seconds"`
@@ -105,12 +104,12 @@ func (c Config) Validate() error {
 	if c.Daemon.RemotePort != 0 && c.Daemon.RemotePort == c.Daemon.HTTPPort {
 		return fmt.Errorf("daemon.remote_port must differ from http_port: %d", c.Daemon.RemotePort)
 	}
-	// PRD gotcha: never poll BLE faster than 1 Hz; the device drops frames at
+	// Never poll BLE faster than 1 Hz; the device drops frames at
 	// >1.4 Hz and the MinWriteGap is 700 ms. 1000 ms is the floor.
 	if c.Daemon.PollIntervalMs < 1000 {
 		return fmt.Errorf("daemon.poll_interval_ms must be >= 1000 (BLE rate limit): %d", c.Daemon.PollIntervalMs)
 	}
-	if !containsString(LogLevels, c.Daemon.LogLevel) {
+	if !slices.Contains(LogLevels, c.Daemon.LogLevel) {
 		return fmt.Errorf("daemon.log_level must be one of %v: %q", LogLevels, c.Daemon.LogLevel)
 	}
 	if c.Session.GapMinutes < 1 {
@@ -153,13 +152,4 @@ func DefaultConfigPath() (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, "config.toml"), nil
-}
-
-func containsString(haystack []string, needle string) bool {
-	for _, s := range haystack {
-		if s == needle {
-			return true
-		}
-	}
-	return false
 }

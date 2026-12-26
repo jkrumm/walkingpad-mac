@@ -15,17 +15,15 @@
 //  5. Resume on startup adopts the most recent open session if it's younger
 //     than resumeMaxAge; otherwise it force-closes it at the last sample ts.
 //
-// The rules originally lived in PRD §7; this docstring is now the source of
-// truth (the PRD is updated to match). Gotchas referenced from
+// docs/protocol.md §7 describes the same rules. Gotchas referenced from
 // internal/AGENTS.md #8/#9 still apply: counters reset on every STOP, not only on STANDBY, and
 // BeltState.IsRunning() intentionally returns true for both ACTIVE and
 // STOPPING so the final decel frame is captured.
 //
 // The Manager is the sole writer of session/sample rows during normal
 // operation. Every public method takes the Manager lock so external callers
-// can safely call Ingest, Tick, Resume, and ForceClose from different
-// goroutines. ForceClose remains as a primitive for tests and explicit
-// close-now use cases; the serve loop no longer calls it on shutdown.
+// can safely call Ingest, Tick and Resume from different
+// goroutines.
 package session
 
 import (
@@ -67,7 +65,7 @@ type Config struct {
 	IncludeRawFrames    bool
 }
 
-// Manager applies the PRD §7 rules. Exactly one Manager fronts the daemon's
+// Manager applies the docs/protocol.md §7 rules. Exactly one Manager fronts the daemon's
 // in-memory session state.
 type Manager struct {
 	cfg   Config
@@ -166,7 +164,7 @@ func NewManager(cfg Config, st *store.Store, log *slog.Logger) *Manager {
 }
 
 // HasOpenSession reports whether the manager currently owns an open session.
-// Read-side helper for HTTP handlers and tests.
+// Only tests call it.
 func (m *Manager) HasOpenSession() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -227,7 +225,7 @@ func (m *Manager) CurrentSession() *CurrentSessionView {
 // If the most-recent open session is younger than resumeMaxAge, samples are
 // replayed through the accumulators so totals match what was persisted.
 // Otherwise the session is force-closed with ended_at set to the last sample
-// timestamp (PRD §7 daemon-restart edge case).
+// timestamp (docs/protocol.md §7, daemon restart).
 func (m *Manager) Resume(ctx context.Context, now time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -287,7 +285,7 @@ func (m *Manager) rebuildFromHistoryLocked(ctx context.Context, sess *store.Sess
 }
 
 // Ingest is called for every decoded status frame. It opens, extends, resumes,
-// or closes the current session per PRD §7, and always appends a row to the
+// or closes the current session per docs/protocol.md §7, and always appends a row to the
 // samples table while a session is open.
 func (m *Manager) Ingest(ctx context.Context, frame ble.Status, now time.Time) error {
 	m.mu.Lock()
@@ -363,21 +361,6 @@ func (m *Manager) Tick(ctx context.Context, now time.Time) error {
 		return nil
 	}
 	return m.closeLocked(ctx, m.cur.lastRunningTs)
-}
-
-// ForceClose closes any open session immediately. Used during clean shutdown.
-// The end time is the last running-frame timestamp, or now if we never saw one.
-func (m *Manager) ForceClose(ctx context.Context, now time.Time) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.cur == nil {
-		return nil
-	}
-	end := m.cur.lastRunningTs
-	if end.IsZero() {
-		end = now
-	}
-	return m.closeLocked(ctx, end)
 }
 
 // --- internals --------------------------------------------------------------

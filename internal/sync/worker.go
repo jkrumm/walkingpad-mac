@@ -126,8 +126,8 @@ func (w *Worker) Run(ctx context.Context) error {
 
 // SyncNow triggers an immediate flush of the pending queue. Used by the
 // POST /sync/argo handler. Returns (synced, failed) counts for the batch and
-// the first hard error encountered (zero error if everything succeeded or only
-// hit recoverable transients — those stay in the queue for next tick).
+// the first error: any failed item makes the call fail. Failed items stay in
+// the queue for the next tick.
 func (w *Worker) SyncNow(ctx context.Context) (int, int, error) {
 	return w.flush(ctx)
 }

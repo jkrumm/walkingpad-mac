@@ -3,7 +3,7 @@
 // This file owns the wire-format codec: command encoding, status-frame decoding,
 // and CRC. It contains no I/O — the BLE transport lives in client.go.
 //
-// Protocol reference: PRD.md §4 (reverse-engineered from ph4r05/ph4-walkingpad and
+// Protocol reference: docs/protocol.md §4 (reverse-engineered from ph4r05/ph4-walkingpad and
 // cross-verified against tim-oster/walkingpad).
 package ble
 
@@ -19,9 +19,8 @@ const (
 	statusStart byte = 0xF8
 	frameEnd    byte = 0xFD
 
-	typeStd    byte = 0xA2
-	typePref   byte = 0xA6
-	typeRecord byte = 0xA7
+	typeStd  byte = 0xA2
+	typePref byte = 0xA6
 
 	StatusFrameLen = 20
 	CmdFrameLen    = 6
@@ -38,7 +37,7 @@ const (
 
 // BeltState mirrors the raw byte at status frame offset 2.
 //
-// Verified empirically against the user's P1 (PRD §4.4 footnote): the original
+// Verified empirically against the user's P1 (docs/protocol.md §4.4): the original
 // ph4r05 mapping (1=active, 2=paused) is stale. Current P1 firmware uses byte
 // 2 for the running state, never emits byte 1, and cycles 9→8→7 as a 3-2-1
 // start-countdown before settling to 2. Byte 4 appears for exactly one frame
@@ -92,7 +91,7 @@ func (s BeltState) IsRunning() bool { return s == BeltActive || s == BeltStoppin
 // Mode is the belt operating mode (auto/manual/standby).
 type Mode uint8
 
-// Mode values (see PRD §4.3).
+// Mode values (see docs/protocol.md §4.3).
 const (
 	ModeAuto    Mode = 0
 	ModeManual  Mode = 1
@@ -122,8 +121,8 @@ type Button uint8
 // Physical-remote button values reported in the status frame.
 //
 // Verified empirically: the P1 remote has a single power button (used both
-// for start and stop) which fires ButtonPower=3 — the PRD's "3=stop" label
-// from ph4r05 was incomplete.
+// for start and stop) which fires ButtonPower=3 — ph4r05's "3=stop" label
+// was incomplete.
 const (
 	ButtonNone  Button = 0
 	ButtonUp    Button = 2
@@ -137,17 +136,9 @@ const buttonMask byte = 0x7F
 // PrefKey is the preference key used with the 10-byte set-pref command (0xA6).
 type PrefKey uint8
 
-// Preference keys for the 0xA6 set-pref command (see PRD §4.3).
-const (
-	PrefTarget      PrefKey = 1 // sub: 0=none, 1=dist, 2=cal, 3=time
-	PrefMaxSpeed    PrefKey = 3 // value: speed × 10
-	PrefStartSpeed  PrefKey = 4 // value: speed × 10
-	PrefStartIntel  PrefKey = 5 // value: 0|1
-	PrefSensitivity PrefKey = 6 // value: 1=high, 2=med, 3=low
-	PrefDisplay     PrefKey = 7 // value: 7-bit display bitmask
-	PrefUnits       PrefKey = 8 // value: 0=km, 1=miles
-	PrefChildLock   PrefKey = 9 // value: 0|1
-)
+// PrefStartSpeed is the one preference the host writes; its value is speed × 10.
+// docs/protocol.md §4.3 lists the other keys.
+const PrefStartSpeed PrefKey = 4
 
 // Status is a decoded 20-byte device→controller status frame.
 type Status struct {
@@ -168,8 +159,8 @@ var ErrBadCRC = errors.New("ble: bad CRC")
 // crc returns sum(buf[1:len(buf)-2]) & 0xFF — the KingSmith WiLink checksum.
 //
 // Scope is exclusive of the start byte AND the CRC slot AND the terminator.
-// Verified against ph4r05/ph4-walkingpad (pad.py:fix_crc) and the PRD §4.4
-// worked example. (PRD §4.4 lists status CRC offset as 17; the actual wire
+// Verified against ph4r05/ph4-walkingpad (pad.py:fix_crc) and the
+// docs/protocol.md §4.4 worked example. (ph4r05 lists status CRC offset as 17; the actual wire
 // has it at offset 18. The CRC scope formula is the source of truth.)
 func crc(buf []byte) byte {
 	if len(buf) < 3 {
@@ -243,17 +234,6 @@ func EncodeStartBelt() []byte { return stdCmd(0x04, 0x01) }
 // EncodeBeep sends the post-connect ack used by ph4r05. Purpose is unconfirmed
 // but ph4 always sends it after connecting.
 func EncodeBeep() []byte { return stdCmd(0x03, 0x07) }
-
-// EncodeLastRecord requests the last-run record. The device replies with a
-// type-0xA7 status frame (separate from the 0xA2 stream); see ph4r05's
-// WalkingPadLastStatus for the layout. The session manager (Milestone 1) is
-// the consumer — for the POC the response is silently dropped in
-// Client.dispatch.
-func EncodeLastRecord() []byte {
-	f := []byte{cmdStart, typeRecord, 0xAA, 0xFF, 0x00, frameEnd}
-	f[CmdFrameLen-2] = crc(f)
-	return f
-}
 
 // EncodeSetSpeed encodes a speed-change command. speedKmh must be in [0, MaxSpeedKmh].
 // Pass 0 to stop the belt.

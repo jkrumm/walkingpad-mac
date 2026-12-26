@@ -21,7 +21,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -330,19 +329,4 @@ func reasonOrNil(err error) any {
 		return nil
 	}
 	return err.Error()
-}
-
-// PortInUse reports whether the given address is already bound. The CLI uses
-// it to give a precise error message before spinning up everything else.
-func PortInUse(addr string) (bool, error) {
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		var opErr *net.OpError
-		if errors.As(err, &opErr) {
-			return true, nil
-		}
-		return false, err
-	}
-	_ = ln.Close()
-	return false, nil
 }

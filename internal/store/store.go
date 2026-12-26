@@ -1,10 +1,10 @@
 // Package store owns the daemon's SQLite persistence.
 //
 // One Store instance fronts a single database file. The schema and the
-// session/sample model live in PRD §6; the session-grouping state machine that
+// session/sample model live in docs/protocol.md §6 and §7; the session-grouping state machine that
 // feeds this store lives in internal/session.
 //
-// Times are persisted as ISO-8601 UTC text per the PRD; the Go-side type is
+// Times are persisted as ISO-8601 UTC text ; the Go-side type is
 // always time.Time (with sql.NullTime for nullable columns).
 package store
 
@@ -28,8 +28,7 @@ type Store struct {
 }
 
 // Open creates or opens the SQLite database at path, applies pending
-// migrations, and returns a ready-to-use Store. Pass ":memory:" for tests that
-// don't need persistence across handles.
+// migrations, and returns a ready-to-use Store.
 func Open(path string) (*Store, error) {
 	dsn := buildDSN(path)
 	db, err := sql.Open("sqlite", dsn)
@@ -58,10 +57,6 @@ func (s *Store) Close() error { return s.db.Close() }
 func (s *Store) DB() *sql.DB { return s.db }
 
 func buildDSN(path string) string {
-	// :memory: short-circuits everything else.
-	if path == ":memory:" {
-		return path
-	}
 	// `file:` form lets us cleanly pass pragmas. Path must be absolute or
 	// relative-resolvable; we leave that to the caller.
 	q := url.Values{}
@@ -88,12 +83,10 @@ type Session struct {
 	Kcal        float64
 	PauseCount  int64
 	SyncedAt    sql.NullTime
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
 }
 
 // Sample mirrors the `samples` row. RawFrameHex is empty unless debug logging
-// is on (PRD §6 retention note).
+// is on (docs/protocol.md §6, retention).
 type Sample struct {
 	ID          int64
 	SessionID   int64
@@ -166,7 +159,7 @@ func formatTime(t time.Time) string { return t.UTC().Format(timeFormat) }
 
 func parseTime(s string) (time.Time, error) {
 	// SQLite's `datetime('now')` default emits `YYYY-MM-DD HH:MM:SS` — accept
-	// it too, otherwise created_at/updated_at decoding fails.
+	// it too, so a row written by a column default still decodes.
 	if t, err := time.Parse(timeFormat, s); err == nil {
 		return t.UTC(), nil
 	}
@@ -220,7 +213,7 @@ func (s *Store) CloseSession(ctx context.Context, sessionID int64, endedAt time.
 	return nil
 }
 
-// IncrementPauseCount bumps pause_count on resume (PRD §7).
+// IncrementPauseCount bumps pause_count on resume (docs/protocol.md §7).
 func (s *Store) IncrementPauseCount(ctx context.Context, sessionID int64) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE sessions SET pause_count = pause_count + 1, updated_at = ? WHERE id = ?`,
@@ -658,8 +651,7 @@ func periodSince(p Period, now time.Time) (time.Time, bool) {
 // scanSession routine stays in lockstep.
 const sessionSelect = `
 	SELECT id, uuid, started_at, ended_at, duration_s, distance_m, steps,
-	       avg_speed_kmh, max_speed_kmh, kcal, pause_count, synced_at,
-	       created_at, updated_at
+	       avg_speed_kmh, max_speed_kmh, kcal, pause_count, synced_at
 	FROM sessions`
 
 // scanner unifies *sql.Row and *sql.Rows for scanSession.
@@ -673,13 +665,11 @@ func scanSession(r scanner) (Session, error) {
 		startedStr string
 		endedStr   sql.NullString
 		syncedStr  sql.NullString
-		createdStr string
-		updatedStr string
 	)
 	if err := r.Scan(
 		&sess.ID, &sess.UUID, &startedStr, &endedStr, &sess.DurationS,
 		&sess.DistanceM, &sess.Steps, &sess.AvgSpeedKmh, &sess.MaxSpeedKmh,
-		&sess.Kcal, &sess.PauseCount, &syncedStr, &createdStr, &updatedStr,
+		&sess.Kcal, &sess.PauseCount, &syncedStr,
 	); err != nil {
 		return Session{}, err
 	}
@@ -700,12 +690,6 @@ func scanSession(r scanner) (Session, error) {
 			return Session{}, err
 		}
 		sess.SyncedAt = sql.NullTime{Time: t, Valid: true}
-	}
-	if sess.CreatedAt, err = parseTime(createdStr); err != nil {
-		return Session{}, err
-	}
-	if sess.UpdatedAt, err = parseTime(updatedStr); err != nil {
-		return Session{}, err
 	}
 	return sess, nil
 }

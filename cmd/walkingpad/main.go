@@ -5,7 +5,7 @@
 // exposes a localhost HTTP API for the menu bar app and other clients.
 //
 // The binary is named `walkingpad`; the repo and Go module are `walkingpad-mac`.
-// See PRD.md for the full design.
+// See README.md for the architecture and docs/protocol.md for the protocol.
 package main
 
 import (
@@ -173,7 +173,7 @@ func runConnect(ctx context.Context, args []string) int {
 	fs := flag.NewFlagSet("connect", flag.ExitOnError)
 	addr := fs.String("addr", "", "device address (UUID on macOS); if empty, scan and pick the strongest WalkingPad")
 	scanTimeout := fs.Duration("scan-timeout", 8*time.Second, "scan timeout when -addr is empty")
-	pollInterval := fs.Duration("poll", 1*time.Second, "ask_stats poll cadence (PRD default: 1s)")
+	pollInterval := fs.Duration("poll", 1*time.Second, "ask_stats poll cadence (default: 1s)")
 	duration := fs.Duration("duration", 0, "auto-disconnect after this duration; 0 = run until Ctrl-C")
 	raw := fs.Bool("raw", false, "append the raw 20-byte status frame to each line (for protocol reverse-engineering)")
 	if err := fs.Parse(args); err != nil {
@@ -181,8 +181,12 @@ func runConnect(ctx context.Context, args []string) int {
 	}
 
 	if *addr == "" {
-		picked, err := pickWalkingPad(ctx, *scanTimeout)
+		fmt.Fprintf(os.Stderr, "scanning for %s to pick a WalkingPad …\n", *scanTimeout)
+		picked, err := ble.Pick(ctx, *scanTimeout)
 		if err != nil {
+			if errors.Is(err, ble.ErrNoWalkingPad) {
+				err = fmt.Errorf("%w — run `walkingpad scan --all` to triage", err)
+			}
 			fmt.Fprintf(os.Stderr, "%v\n", err)
 			return 1
 		}
@@ -388,23 +392,4 @@ func runServe(ctx context.Context, args []string) int {
 		return 1
 	}
 	return 0
-}
-
-func pickWalkingPad(ctx context.Context, timeout time.Duration) (ble.Discovered, error) {
-	fmt.Fprintf(os.Stderr, "scanning for %s to pick a WalkingPad …\n", timeout)
-	found, err := ble.Scan(ctx, timeout)
-	if err != nil {
-		return ble.Discovered{}, fmt.Errorf("scan: %w", err)
-	}
-	if len(found) == 0 {
-		return ble.Discovered{}, fmt.Errorf("no WalkingPad found in %s — run `walkingpad scan --all` to triage", timeout)
-	}
-	// Strongest RSSI wins; ties broken by service-UUID match.
-	sort.Slice(found, func(i, j int) bool {
-		if found[i].RSSI != found[j].RSSI {
-			return found[i].RSSI > found[j].RSSI
-		}
-		return found[i].HasService && !found[j].HasService
-	})
-	return found[0], nil
 }

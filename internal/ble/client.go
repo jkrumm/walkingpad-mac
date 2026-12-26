@@ -12,7 +12,7 @@ import (
 	"tinygo.org/x/bluetooth"
 )
 
-// GATT UUIDs from PRD §4.1. The macOS scanner cannot pre-filter; we filter in
+// GATT UUIDs from docs/protocol.md §4.1. The macOS scanner cannot pre-filter; we filter in
 // the discovery callback by either service-UUID match or LocalName match.
 var (
 	// ServiceUUID is the KingSmith WiLink primary service (0xFE00 alias).
@@ -224,7 +224,7 @@ var errLinkEnded = errors.New("link ended")
 // Client is a connected WalkingPad. It owns the BLE device handle plus a
 // single goroutine that serialises writes and enforces MinWriteGap. There is
 // at most one in-flight BLE connection per process — the daemon is the sole
-// owner per PRD §17.2.
+// owner.
 type Client struct {
 	device bluetooth.Device
 	rx     bluetooth.DeviceCharacteristic
@@ -336,9 +336,8 @@ func (c *Client) dispatch(buf []byte, onStatus StatusHandler, onErr ErrorHandler
 	if len(buf) < 2 || buf[0] != 0xF8 || buf[1] != typeStd {
 		// Non-0xA2 frames end up here. The known case is the 0xA7 last-record
 		// response (see ph4r05/ph4-walkingpad pad.py WalkingPadLastStatus) —
-		// it carries time/distance/steps for the previous run and is
-		// triggered by EncodeLastRecord. Silently ignore for the POC; the
-		// session manager (Milestone 1) will route these.
+		// it carries time/distance/steps for the previous run. The host never
+		// asks for it, so it is ignored.
 		return
 	}
 	s, err := DecodeStatus(buf)

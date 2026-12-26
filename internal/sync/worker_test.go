@@ -118,8 +118,7 @@ func (f *fakeStore) queueTombstone(uuid string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.pendingTombstones = append(f.pendingTombstones, store.Tombstone{
-		UUID:      uuid,
-		DeletedAt: time.Now().UTC(),
+		UUID: uuid,
 	})
 }
 

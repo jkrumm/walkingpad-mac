@@ -1,6 +1,6 @@
 package api
 
-// Wire types for request/response JSON. PRD §8 is the source of truth for
+// Wire types for request/response JSON. docs/protocol.md §8 is the source of truth for
 // field names and shapes.
 
 type healthResponse struct {

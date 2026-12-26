@@ -43,7 +43,7 @@ SECRETS_RUN="$(command -v secrets-run || true)"
 SECRETS_RUN="${SECRETS_RUN:-$HOME/.local/bin/secrets-run}"
 
 # Preflight only — the value is discarded, never stored and never rendered. A
-# failure here is informational: Argo sync is strictly optional (PRD §1), so the
+# failure here is informational: Argo sync is strictly optional, so the
 # daemon runs fine without it and the install must not fail over it.
 # `</dev/null` so a backend that wants stdin can't wedge the installer.
 if [[ -x "$SECRETS_RUN" ]]; then
@@ -77,7 +77,7 @@ cat > "$TMP" <<EOF
        .env so nothing lands on disk at all.
 
        Degrades rather than fails: an unresolvable token disables argo sync and
-       the treadmill daemon runs on (PRD §1 — sync is strictly optional). That
+       the treadmill daemon runs on (sync is strictly optional). That
        matches what the installer did at render time, so a stale cache does not
        become a walkingpad outage. The warning goes to stderr, which is a
        durable log rather than an unlinked /tmp inode. -->

@@ -106,9 +106,9 @@ type rig struct {
 	token  string
 }
 
-func newRig(t *testing.T, token string) *rig {
+func newRig(t *testing.T) *rig {
 	t.Helper()
-	return newRigWith(t, Config{Token: token})
+	return newRigWith(t, Config{})
 }
 
 // newRigWith builds a rig around an arbitrary server config; the rig's own
@@ -183,43 +183,7 @@ func (r *rig) do(t *testing.T, method, path string, body any) (int, []byte) {
 	return resp.StatusCode, raw
 }
 
-// rawDo bypasses the rig's bearer-token injection — used by the auth-rejection
-// tests. Same closed-body discipline as do().
-func (r *rig) rawDo(t *testing.T, method, path string) int {
-	t.Helper()
-	req, err := http.NewRequest(method, r.srv.URL+path, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("raw %s %s: %v", method, path, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	return resp.StatusCode
-}
-
 // --- /health ---------------------------------------------------------------
-
-func TestHealth_AlwaysOpen(t *testing.T) {
-	r := newRig(t, "secret-token")
-	// /health must not require auth.
-	resp, err := http.Get(r.srv.URL + "/health")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != 200 {
-		t.Fatalf("status = %d, want 200", resp.StatusCode)
-	}
-	var body healthResponse
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		t.Fatal(err)
-	}
-	if !body.OK || body.Version != "test" {
-		t.Errorf("health body = %+v", body)
-	}
-}
 
 func TestHealth_SyncState(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
@@ -238,27 +202,6 @@ func TestHealth_SyncState(t *testing.T) {
 }
 
 // --- auth -------------------------------------------------------------------
-
-func TestAuth_RejectsMissingBearer(t *testing.T) {
-	r := newRig(t, "secret-token")
-	if got := r.rawDo(t, "GET", "/status"); got != 401 {
-		t.Errorf("status = %d, want 401", got)
-	}
-}
-
-func TestAuth_AcceptsCorrectBearer(t *testing.T) {
-	r := newRig(t, "secret-token")
-	if got, _ := r.do(t, "GET", "/status", nil); got != 200 {
-		t.Errorf("status = %d, want 200", got)
-	}
-}
-
-func TestAuth_DisabledWhenTokenEmpty(t *testing.T) {
-	r := newRig(t, "")
-	if got := r.rawDo(t, "GET", "/status"); got != 200 {
-		t.Errorf("status = %d, want 200 (no auth required)", got)
-	}
-}
 
 // bearerDo sends one request with an arbitrary Authorization header ("" sends none).
 func (r *rig) bearerDo(t *testing.T, method, path, authz string) int {
@@ -344,26 +287,8 @@ func TestRemote_RejectedRequestNeverReachesController(t *testing.T) {
 
 // --- /status ---------------------------------------------------------------
 
-func TestStatus_DisconnectedShape(t *testing.T) {
-	r := newRig(t, "")
-	code, body := r.do(t, "GET", "/status", nil)
-	if code != 200 {
-		t.Fatalf("status = %d body=%s", code, body)
-	}
-	var got statusResponse
-	if err := json.Unmarshal(body, &got); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if got.Connected {
-		t.Error("connected should be false")
-	}
-	if got.CurrentSession != nil {
-		t.Error("current_session should be nil")
-	}
-}
-
 func TestStatus_ReportsAdapterErrorWhileDisconnected(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	r.status.adapter = "bluetooth is not authorized for this app"
 	_, body := r.do(t, "GET", "/status", nil)
 	var got statusResponse
@@ -386,7 +311,7 @@ func TestStatus_ReportsAdapterErrorWhileDisconnected(t *testing.T) {
 }
 
 func TestStatus_ConnectedWithOpenSession(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	r.status.connected = true
 	r.status.observed = time.Now().UTC()
 	r.status.frame = ble.Status{State: ble.BeltActive, Mode: ble.ModeManual, SpeedKmh: 4.5}
@@ -418,7 +343,7 @@ func TestStatus_ConnectedWithOpenSession(t *testing.T) {
 // --- /start, /stop, /speed, /pref/start-speed -----------------------------
 
 func TestStart_WithSpeed(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	code, body := r.do(t, "POST", "/start", map[string]any{"speed_kmh": 3.55})
 	if code != 200 {
 		t.Fatalf("status = %d body=%s", code, body)
@@ -429,7 +354,7 @@ func TestStart_WithSpeed(t *testing.T) {
 }
 
 func TestStart_NoBody(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	if got, _ := r.do(t, "POST", "/start", nil); got != 200 {
 		t.Fatalf("status = %d", got)
 	}
@@ -442,7 +367,7 @@ func TestStart_NoBody(t *testing.T) {
 // halts the belt on real P1 hardware. With a speed it adjusts; without one it
 // returns 200 and does nothing.
 func TestStart_AlreadyRunning_AdjustsSpeed(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	r.status.connected = true
 	r.status.frame.State = ble.BeltActive
 	if got, _ := r.do(t, "POST", "/start", map[string]any{"speed_kmh": 3.0}); got != 200 {
@@ -457,7 +382,7 @@ func TestStart_AlreadyRunning_AdjustsSpeed(t *testing.T) {
 }
 
 func TestStart_AlreadyRunning_NoSpeed_NoOp(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	r.status.connected = true
 	r.status.frame.State = ble.BeltActive
 	if got, _ := r.do(t, "POST", "/start", nil); got != 200 {
@@ -470,7 +395,7 @@ func TestStart_AlreadyRunning_NoSpeed_NoOp(t *testing.T) {
 }
 
 func TestStop(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	if got, _ := r.do(t, "POST", "/stop", nil); got != 200 {
 		t.Fatalf("status = %d", got)
 	}
@@ -480,7 +405,7 @@ func TestStop(t *testing.T) {
 }
 
 func TestSpeed_ValidRoundsToTenth(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	if got, _ := r.do(t, "POST", "/speed", map[string]any{"speed_kmh": 4.46}); got != 200 {
 		t.Fatalf("status = %d", got)
 	}
@@ -490,7 +415,7 @@ func TestSpeed_ValidRoundsToTenth(t *testing.T) {
 }
 
 func TestSpeed_RejectsOutOfRange(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	for _, bad := range []float64{0.4, 6.5, -1} {
 		code, body := r.do(t, "POST", "/speed", map[string]any{"speed_kmh": bad})
 		if code != 400 {
@@ -503,7 +428,7 @@ func TestSpeed_RejectsOutOfRange(t *testing.T) {
 }
 
 func TestSpeed_ControllerUnavailable(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	r.ctrl.err = ErrControllerUnavailable
 	if got, _ := r.do(t, "POST", "/speed", map[string]any{"speed_kmh": 3.0}); got != 503 {
 		t.Errorf("status = %d, want 503", got)
@@ -511,7 +436,7 @@ func TestSpeed_ControllerUnavailable(t *testing.T) {
 }
 
 func TestStartAndSpeed_409WhenStopped(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	r.ctrl.err = ErrStopped
 	for _, path := range []string{"/start", "/speed"} {
 		got, body := r.do(t, "POST", path, map[string]any{"speed_kmh": 3.0})
@@ -522,7 +447,7 @@ func TestStartAndSpeed_409WhenStopped(t *testing.T) {
 }
 
 func TestPrefStartSpeed(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	if got, _ := r.do(t, "POST", "/pref/start-speed", map[string]any{"speed_kmh": 2.0}); got != 200 {
 		t.Fatalf("status = %d", got)
 	}
@@ -534,7 +459,7 @@ func TestPrefStartSpeed(t *testing.T) {
 // --- /sessions list + get --------------------------------------------------
 
 func TestListSessions_EmptyAndPopulated(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 
 	code, body := r.do(t, "GET", "/sessions", nil)
 	if code != 200 {
@@ -563,7 +488,7 @@ func TestListSessions_EmptyAndPopulated(t *testing.T) {
 }
 
 func TestListSessions_LimitAndBefore(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	ctx := context.Background()
 	base := time.Date(2026, 5, 17, 12, 0, 0, 0, time.UTC)
 	for i := 0; i < 5; i++ {
@@ -593,7 +518,7 @@ func TestListSessions_LimitAndBefore(t *testing.T) {
 }
 
 func TestGetSession_HitAndMiss(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
 	id, _ := r.store.OpenSession(ctx, "abc", now)
@@ -622,7 +547,7 @@ func TestGetSession_HitAndMiss(t *testing.T) {
 // --- /summary --------------------------------------------------------------
 
 func TestSummary_DefaultsToToday(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	code, body := r.do(t, "GET", "/summary", nil)
 	if code != 200 {
 		t.Fatalf("status = %d", code)
@@ -635,7 +560,7 @@ func TestSummary_DefaultsToToday(t *testing.T) {
 }
 
 func TestSummary_UnknownPeriodRejected(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	code, body := r.do(t, "GET", "/summary?period=year", nil)
 	if code != 400 {
 		t.Errorf("unknown period: status = %d body=%s", code, body)
@@ -643,7 +568,7 @@ func TestSummary_UnknownPeriodRejected(t *testing.T) {
 }
 
 func TestSummary_StoreFailure(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	if err := r.store.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -704,7 +629,7 @@ func closeStore(r *rig) error { return r.store.Close() }
 // --- /summary/days ---------------------------------------------------------
 
 func TestSummaryDays(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	ctx := context.Background()
 	// 23:50 to 00:20: crosses midnight, counts on the day it started.
 	night := time.Date(2026, 7, 30, 23, 50, 0, 0, time.UTC)
@@ -736,7 +661,7 @@ func TestSummaryDays(t *testing.T) {
 }
 
 func TestSummaryDays_Validation(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	tests := []struct {
 		name, query string
 		status      int
@@ -764,7 +689,7 @@ func TestSummaryDays_Validation(t *testing.T) {
 // --- /sync/argo ------------------------------------------------------------
 
 func TestSyncArgo_DisabledIs503(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	r.syncer.err = ErrSyncDisabled
 	code, body := r.do(t, "POST", "/sync/argo", nil)
 	if code != 503 {
@@ -772,24 +697,10 @@ func TestSyncArgo_DisabledIs503(t *testing.T) {
 	}
 }
 
-func TestSyncArgo_Counts(t *testing.T) {
-	r := newRig(t, "")
-	r.syncer.synced, r.syncer.failed = 7, 2
-	code, body := r.do(t, "POST", "/sync/argo", nil)
-	if code != 200 {
-		t.Fatalf("status = %d body=%s", code, body)
-	}
-	var got syncResponse
-	_ = json.Unmarshal(body, &got)
-	if got.Synced != 7 || got.Failed != 2 {
-		t.Errorf("counts wrong: %+v", got)
-	}
-}
-
 // --- JSON hygiene ----------------------------------------------------------
 
 func TestDecodeJSON_RejectsUnknownFields(t *testing.T) {
-	r := newRig(t, "")
+	r := newRig(t)
 	// The strings/http imports stay used via the raw client path below.
 	body := strings.NewReader(`{"speed_kmh": 3.0, "extra": "nope"}`)
 	resp, err := http.Post(r.srv.URL+"/speed", "application/json", body)

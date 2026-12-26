@@ -29,7 +29,7 @@ func TestCRC(t *testing.T) {
 		{"ask_stats", "f7 a2 00 00 a2 fd", 0xA2},
 		{"beep", "f7 a2 03 07 ac fd", 0xAC},
 		{"last_record", "f7 a7 aa ff 50 fd", 0x50},
-		// status frame from PRD §4.4 worked example: scope sum(buf[1:18])
+		// status frame from docs/protocol.md §4.4 worked example: scope sum(buf[1:18])
 		{"status_sample", "f8 a2 01 0f 01 00 0f d1 00 00 ab 00 12 ae 3c 00 00 00 3a fd", 0x3A},
 	}
 	for _, tc := range cases {
@@ -42,7 +42,7 @@ func TestCRC(t *testing.T) {
 	}
 }
 
-// TestDecodeStatus_Fixture is the PRD §4.4 worked example.
+// TestDecodeStatus_Fixture is the docs/protocol.md §4.4 worked example.
 //
 // The fixture's state byte is 0x01 — that value is undocumented in current
 // firmware (the P1 uses 0x02 for active). We still decode it correctly into
@@ -249,7 +249,6 @@ func TestEncodeCommands(t *testing.T) {
 		{"ask_stats", EncodeAskStats(), "f7 a2 00 00 a2 fd"},
 		{"start_belt", EncodeStartBelt(), "f7 a2 04 01 a7 fd"},
 		{"beep", EncodeBeep(), "f7 a2 03 07 ac fd"},
-		{"last_record", EncodeLastRecord(), "f7 a7 aa ff 50 fd"},
 		{"stop_belt", EncodeStopBelt(), "f7 a2 01 00 a3 fd"},
 	}
 	for _, tc := range cases {
@@ -341,11 +340,11 @@ func TestEncodeSetPref(t *testing.T) {
 		wantKey      byte
 		wantValBytes [3]byte
 	}{
-		{"max speed 6 km/h", PrefMaxSpeed, 0, 60, typePref, byte(PrefMaxSpeed), [3]byte{0, 0, 60}},
+		{"max speed 6 km/h", PrefKey(3), 0, 60, typePref, 3, [3]byte{0, 0, 60}},
 		{"start speed 1.5 km/h", PrefStartSpeed, 0, 15, typePref, byte(PrefStartSpeed), [3]byte{0, 0, 15}},
-		{"child lock on", PrefChildLock, 0, 1, typePref, byte(PrefChildLock), [3]byte{0, 0, 1}},
-		{"target time 30 min", PrefTarget, 3, 30, typePref, byte(PrefTarget), [3]byte{0, 0, 30}},
-		{"target dist 24-bit max", PrefTarget, 1, 0x00FFFFFF, typePref, byte(PrefTarget), [3]byte{0xFF, 0xFF, 0xFF}},
+		{"child lock on", PrefKey(9), 0, 1, typePref, 9, [3]byte{0, 0, 1}},
+		{"target time 30 min", PrefKey(1), 3, 30, typePref, 1, [3]byte{0, 0, 30}},
+		{"target dist 24-bit max", PrefKey(1), 1, 0x00FFFFFF, typePref, 1, [3]byte{0xFF, 0xFF, 0xFF}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
