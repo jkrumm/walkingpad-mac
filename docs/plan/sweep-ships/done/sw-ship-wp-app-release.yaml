@@ -1,11 +1,14 @@
 title: "The menu bar app on the MacBook holds the five repairs of the sweep"
 kind: bug
 prio: 35
-after: [sw-wp-swift-dead]
+after: [ sw-wp-swift-dead ]
 lane: apple
 paths:
   - Makefile
   - scripts/install-macbook.sh
+issue: 11927
+outcome: done
+closed: 2026-12-26T22:55:04.392Z
 facts:
   why: |-
     f9c626615 (row sw-wp-app-states) repaired five states of the menu bar app, for example Stop that turns into a disabled Start while a speed change is under way. The project's deploy installs the Go daemon only. The app on the MacBook is still the build 69e1457 of 27 November, so all five faults are live, and nothing open releases it.
