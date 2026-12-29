@@ -87,8 +87,20 @@ func TestContractFixtures(t *testing.T) {
 		{name: "error-bad-request", method: "GET", path: "/sessions?limit=0", status: 400},
 		{name: "error-not-found", method: "GET", path: "/sessions/" + contractUUIDOpen, status: 404},
 		{
-			name: "error-unavailable", method: "POST", path: "/stop", status: 503,
+			name: "error-unavailable", method: "POST", path: "/start", status: 503,
 			setup: func(_ *testing.T, r *rig) { r.ctrl.err = ErrControllerUnavailable },
+		},
+		{
+			name: "error-not-running", method: "POST", path: "/speed", body: map[string]any{"speed_kmh": 3.5}, status: 409,
+			setup: func(_ *testing.T, r *rig) { r.ctrl.err = ErrNotRunning },
+		},
+		{
+			name: "error-stop-superseded", method: "POST", path: "/stop", status: 409,
+			setup: func(_ *testing.T, r *rig) { r.ctrl.err = ErrStarted },
+		},
+		{
+			name: "error-stop-unconfirmed", method: "POST", path: "/stop", status: 504,
+			setup: func(_ *testing.T, r *rig) { r.ctrl.err = ErrStopUnconfirmed },
 		},
 	}
 

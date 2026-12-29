@@ -156,7 +156,8 @@ curl "http://127.0.0.1:7706/summary/days?from=2026-11-01&to=2026-11-22"
 | `GET /health` | Version and Argo sync state. The loopback listener needs no token; the remote listener requires one on every route. |
 | `GET /status` | Belt state, speed, distance, connection |
 | `POST /start` | Body `{"speed_kmh": 3.5}` optional. Waits about 4 to 5 s for the 3-2-1 ramp, then sets the speed. |
-| `POST /stop`, `POST /speed` | Stop; set speed in `0.5`–`6.0` km/h. Start and speed return 503 when the pad is not connected or has not reported its state yet. A stop cancels every start or speed request still waiting for the belt; those return 409. |
+| `POST /stop` | Stops the belt; returns 200 once the belt is seen stopping or standing. Cancels every start or speed request still waiting for the belt; those return 409. |
+| `POST /speed` | Sets the speed of a running belt, `0.5`–`6.0` km/h. Never starts the belt: 409 if it is not running. Returns 503, as start does, when the pad is not connected or has not reported its state yet. |
 | `POST /pref/start-speed` | Start speed saved on the pad |
 | `GET /sessions`, `GET /sessions/{uuid}` | Session list (`limit`, `before`) and one session |
 | `GET /summary`, `GET /summary/days` | Totals per period; per day for a range of at most 366 days |
@@ -182,7 +183,8 @@ The BLE protocol, the schema and the grouping rules are in [docs/protocol.md](do
 | Daemon runs, no status frames | The pad is in standby. Press a button on the remote, then retry. |
 | `address already in use` on 7706 | Another process holds the port. `lsof -nP -iTCP:7706 -sTCP:LISTEN` shows it. Restart the agent with `launchctl kickstart -k gui/$(id -u)/com.jkrumm.walkingpad`. |
 | `make deploy` refuses | The belt is not stopped or in standby. Wait for the walk to end, or `FORCE=1 make deploy` if a restart is acceptable. |
-| Speed command has no effect | The pad drops a speed set while it is stopped or ramping. Set the speed with `POST /start`, or send `POST /speed` while the belt is active. |
+| Speed command returns 409 | Belt not running, or a stop came in between. To start the belt, use `POST /start`, which also takes a speed. |
+| Stop returns 504 | Belt not seen stopping or standing within 15 s. Stop it with the pad's remote. |
 | Sessions missing in Argo | Check `[argo]` in the config and `make logs` for `sync.*` lines. Closed sessions upload on the sync interval (see Architecture). `POST /sync/argo` forces a run. |
 | Session split by a BLE drop | Drops longer than `resume_within_seconds` close the session at the drop time. Tune `[session]`. |
 | App shows unconfigured or unreachable | Enter the host URL and token in Settings. The host must answer on that URL from the MacBook. |

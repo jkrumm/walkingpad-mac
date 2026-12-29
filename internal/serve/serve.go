@@ -110,6 +110,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, version strin
 	// --- BLE link + adapters ---------------------------------------------
 	statusProv := newStatusProvider("WalkingPad")
 
+	var ctrl *controller // set below; the callbacks run only once link.Run does
 	link := ble.NewLink(ble.LinkConfig{
 		Address:      cfg.Device.Address,
 		PollInterval: time.Duration(cfg.Daemon.PollIntervalMs) * time.Millisecond,
@@ -117,6 +118,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, version strin
 		OnStatus: func(s ble.Status) {
 			now := time.Now().UTC()
 			statusProv.observe(s, now)
+			ctrl.onFrame(s.State)
 			// Background ctx: this runs on the BLE notification thread and
 			// must always reach the manager; the ingest path is cheap.
 			if err := mgr.Ingest(context.Background(), s, now); err != nil {
@@ -133,6 +135,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, version strin
 		OnAdapterState: statusProv.setAdapterState,
 		OnConnect: func(addr string) {
 			statusProv.markConnected(addr)
+			ctrl.onConnect()
 			log.Info("ble.bound", "addr", addr)
 		},
 		OnDisconnect: func(addr string, reason error) {
@@ -141,7 +144,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, version strin
 		},
 	})
 
-	ctrl := newController(link, statusProv)
+	ctrl = newController(link, statusProv, log.With("component", "controller"))
 
 	// --- Argo sync worker (optional) -------------------------------------
 	// Only constructed when both URL and token are configured. Without it,

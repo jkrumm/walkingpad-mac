@@ -3,6 +3,7 @@ package serve
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"sync"
 	"testing"
@@ -64,7 +65,7 @@ func (f *fakeStateReader) LastFrame() (ble.Status, time.Time, bool) {
 // newTestController builds a controller with a tiny poll/timeout so wait loops
 // resolve instantly in tests.
 func newTestController(s linkSender, r statusReader) *controller {
-	c := newController(s, r)
+	c := newController(s, r, slog.New(slog.DiscardHandler))
 	c.activePoll = time.Millisecond
 	c.activeTimeout = 200 * time.Millisecond
 	return c
@@ -158,31 +159,12 @@ func TestController_SetSpeed_WhileActive(t *testing.T) {
 	}
 }
 
-// SetSpeed from a STOPPED belt must start it (mode + start), wait for ACTIVE,
-// then apply the speed — a /speed call from rest moves the belt.
-func TestController_SetSpeed_FromStopped_StartsBelt(t *testing.T) {
-	s := &fakeSender{}
-	c := newTestController(s, &fakeStateReader{connected: true, seq: []ble.BeltState{ble.BeltStopped, ble.BeltActive}})
-	if err := c.SetSpeed(context.Background(), 2.5); err != nil {
-		t.Fatal(err)
-	}
-	frames := s.snapshot()
-	if len(frames) != 3 {
-		t.Fatalf("frames sent = %d, want 3 (mode, start, speed)", len(frames))
-	}
-	wantMode, _ := ble.EncodeSetMode(ble.ModeManual)
-	wantSpeed, _ := ble.EncodeSetSpeed(2.5)
-	if !equalFrame(frames[0], wantMode) || !equalFrame(frames[1], ble.EncodeStartBelt()) || !equalFrame(frames[2], wantSpeed) {
-		t.Errorf("expected mode, start, speed; got %v", frames)
-	}
-}
-
 // If the belt never reaches ACTIVE, the speed bump is abandoned and an error
 // surfaces — better than silently sending a frame the device will drop.
 func TestController_StartAtSpeed_TimesOutIfNeverActive(t *testing.T) {
 	s := &fakeSender{}
 	c := newTestController(s, &fakeStateReader{connected: true, seq: []ble.BeltState{ble.BeltStopped}})
-	err := c.SetSpeed(context.Background(), 3.0)
+	err := c.Start(context.Background(), 3.0)
 	if err == nil {
 		t.Fatal("expected timeout error, got nil")
 	}
@@ -198,20 +180,8 @@ func TestController_StartAtSpeed_RespectsContextCancel(t *testing.T) {
 	c := newTestController(s, &fakeStateReader{connected: true, seq: []ble.BeltState{ble.BeltStopped}})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := c.SetSpeed(ctx, 3.0); !errors.Is(err, context.Canceled) {
+	if err := c.Start(ctx, 3.0); !errors.Is(err, context.Canceled) {
 		t.Errorf("got %v, want context.Canceled", err)
-	}
-}
-
-func TestController_Stop_SendsSpeedZero(t *testing.T) {
-	s := &fakeSender{}
-	c := newTestController(s, &fakeStateReader{connected: true})
-	if err := c.Stop(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	frames := s.snapshot()
-	if len(frames) != 1 || !equalFrame(frames[0], ble.EncodeStopBelt()) {
-		t.Errorf("stop must send a single EncodeStopBelt frame")
 	}
 }
 
@@ -259,7 +229,7 @@ func (r *liveStateReader) waitForReads(t *testing.T, n int) {
 }
 
 // One stop during the ramp ends every waiting command at once, and a speed
-// command after that stop is sent.
+// command after the belt obeyed is sent.
 func TestController_Stop_CancelsAllPendingCommands(t *testing.T) {
 	s := &fakeSender{}
 	r := &liveStateReader{state: ble.BeltStopped}
@@ -275,9 +245,7 @@ func TestController_Stop_CancelsAllPendingCommands(t *testing.T) {
 	go func() { done <- c.SetSpeed(context.Background(), 4.5) }()
 	r.waitForReads(t, 4)
 
-	if err := c.Stop(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	c.latchStop()
 	r.set(ble.BeltActive)
 	for range 2 {
 		select {
@@ -289,6 +257,8 @@ func TestController_Stop_CancelsAllPendingCommands(t *testing.T) {
 			t.Fatal("a pending command outlived the stop")
 		}
 	}
+	c.onFrame(ble.BeltStarting1) // the start frame has turned into a ramp
+	c.onFrame(ble.BeltStopping)  // the belt obeys, the stop is over
 	if err := c.SetSpeed(context.Background(), 2.5); err != nil {
 		t.Fatalf("speed after the stop: %v", err)
 	}
@@ -319,11 +289,7 @@ func TestController_Stop_BetweenStateReadAndSend(t *testing.T) {
 			c := newTestController(s, r)
 			var once sync.Once
 			r.onRead = func() {
-				once.Do(func() {
-					if err := c.Stop(context.Background()); err != nil {
-						t.Error(err)
-					}
-				})
+				once.Do(func() { c.latchStop() })
 			}
 			if err := c.Start(context.Background(), tc.speed); !errors.Is(err, api.ErrStopped) {
 				t.Errorf("got %v, want ErrStopped", err)
@@ -348,9 +314,7 @@ func TestController_Stop_CancelsEvenWhenSendFails(t *testing.T) {
 	s.mu.Lock()
 	s.err = ble.ErrLinkDisconnected
 	s.mu.Unlock()
-	if err := c.Stop(context.Background()); !errors.Is(err, api.ErrControllerUnavailable) {
-		t.Errorf("stop: got %v, want ErrControllerUnavailable", err)
-	}
+	c.latchStop()
 	if err := <-done; !errors.Is(err, api.ErrStopped) {
 		t.Errorf("pending speed: got %v, want ErrStopped", err)
 	}
@@ -372,7 +336,7 @@ func TestController_SetStartSpeed_EncodesValueTimesTen(t *testing.T) {
 func TestController_DisconnectedReturnsUnavailable(t *testing.T) {
 	s := &fakeSender{err: ble.ErrLinkDisconnected}
 	c := newTestController(s, &fakeStateReader{connected: true})
-	err := c.Stop(context.Background())
+	err := c.SetStartSpeed(context.Background(), 2)
 	if !errors.Is(err, api.ErrControllerUnavailable) {
 		t.Errorf("got %v, want ErrControllerUnavailable", err)
 	}
@@ -382,7 +346,7 @@ func TestController_OtherErrorPropagated(t *testing.T) {
 	custom := errors.New("queue full")
 	s := &fakeSender{err: custom}
 	c := newTestController(s, &fakeStateReader{connected: true})
-	if err := c.Stop(context.Background()); !errors.Is(err, custom) {
+	if err := c.SetStartSpeed(context.Background(), 2); !errors.Is(err, custom) {
 		t.Errorf("non-disconnect error must propagate: got %v", err)
 	}
 }

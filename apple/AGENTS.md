@@ -21,8 +21,8 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
   belt moves, a session is open or the popover shows, 10 s otherwise, never without a host), maps every
   answer to one `PadPhase` and sends the commands. Views and hotkeys only read it and call it; behaviour
   goes into PadKit with a test, the app target has none. Speed changes only while `active`, and a queued
-  speed goes out only after a fresh `/status` still reads active: the host starts a stopped belt on
-  `/speed`. Stop is held while a speed is in flight for the same reason.
+  speed goes out only after a fresh `/status` still reads active: the host answers `/speed` on a stopped
+  belt with 409. Stop is held while a speed is in flight.
 - Settings is a `Window` scene, never the `Settings` scene (an accessory app cannot bring it forward).
   The host URL and start speed live in UserDefaults (`-hostURL <url>` overrides the URL for one run),
   the token in the Keychain. PadKit `HostAccess` owns the token rule: an unreadable one is read again on the first

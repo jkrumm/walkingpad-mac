@@ -217,14 +217,24 @@ The remote listener exists for the tailnet door: the mini's Caddy terminates TLS
 | `GET /health` | — | `{"ok":true,"version":"…","sync":{"enabled":true,"last_success":"…","pending":0}}` | Unauthenticated. `sync.enabled` is false without an Argo token; `pending` counts closed sessions not yet uploaded; `last_success` is absent before the first upload. `ok` stays true either way. |
 | `GET /status` | — | live status object (see below) | Last frame from BLE + current session summary. |
 | `POST /start` | `{"speed_kmh":3.5}` (optional) | `{"ok":true}` | Switches to manual mode, starts the belt, **waits out the 3-2-1 ramp, then applies the speed** — the P1 drops set-speed sent while STOPPED/ramping and would settle at its stored START_SPEED pref otherwise, so the request blocks ~4-5 s. Idempotent: when the belt is already active or ramping, /start never re-sends the raw start frame (that halts a running P1) — it just waits for ACTIVE and sets speed (or no-ops if no speed given). |
-| `POST /stop` | — | `{"ok":true}` | `set_speed(0)`. Also cancels every `/start` and `/speed` request still in progress: each answers `409` with `cancelled by a stop` and sends nothing after the stop. After a stop during the ramp the belt may still start at the pad's own start speed, because the P1 drops a set-speed before ACTIVE. |
-| `POST /speed` | `{"speed_kmh":4.0}` | `{"ok":true}` | 0.5–6.0 inclusive; rounded to 0.1. Same start-then-bump rule as /start: from a STOPPED belt it starts the belt, waits for ACTIVE, then applies the speed rather than silently dropping the frame. |
+| `POST /stop` | — | `{"ok":true}` | Sends `set_speed(0)` and answers `ok` only once a fresh frame shows the belt stopping or standing. See [How a stop holds](#how-a-stop-holds). |
+| `POST /speed` | `{"speed_kmh":4.0}` | `{"ok":true}` | 0.5–6.0 inclusive; rounded to 0.1. Never starts the belt: unless it is active or ramping, and while a stop holds, it answers `409` with `belt is not running` and sends nothing. During the ramp it waits for ACTIVE, then sends the speed. Golden file: `contracts/fixtures/error-not-running.json`. |
 | `POST /pref/start-speed` | `{"speed_kmh":2.0}` | `{"ok":true}` | Writes PREFS_START_SPEED. |
 | `GET /sessions` | — | `{"sessions":[…]}` | Paginated: `?limit=` `?before=`. `limit` defaults to 50; values above 500 are clamped to 500; values below 1 return 400. |
 | `GET /sessions/:uuid` | — | full session + samples | |
 | `GET /summary?period=today\|week\|month\|all` | — | aggregates | For totals views. An unknown `period` returns 400; a database fault returns 500. |
 | `GET /summary/days?from=YYYY-MM-DD&to=YYYY-MM-DD` | — | one total per calendar day | For the app's History chart. See below. |
 | `POST /sync/argo` | — | `{"synced":N,"failed":M}` | Manual trigger (otherwise every 60 s, and as soon as the live push sees a session close, before it reports `ended`). Any failed item makes the call fail with `500`; it stays queued for the next tick. |
+
+### How a stop holds
+
+One stop frame can get lost: a stalled link drops it, and the P1 ignores a set-speed before ACTIVE. So `POST /stop` holds for up to 30 s.
+
+- **Sent again.** The host repeats the stop frame when a fresh frame still reads ACTIVE after a reconnect, after the 3-2-1 ramp, or two frames after the last stop frame. It repeats nothing on any other state and never sends a start frame.
+- **Ends** when a fresh frame reads stopping, stopped or standby, on a new `/start` that is not refused, or after 30 s. For 8 s after a start frame, a standing belt does not count until the ramp has shown: the start may still be on its way.
+- **Answers.** `200` once the belt is seen stopping or standing. `504` with `stop not confirmed, use the pad's remote` after 15 s; the stop still holds for the rest of its 30 s. `409` with `cancelled by a start` when a later `/start` replaced it. Without a link it holds and answers the same way, never `503`.
+- **Other requests.** Every `/start` and `/speed` still in progress answers `409` with `cancelled by a stop` and sends nothing after it.
+- Golden files: `contracts/fixtures/error-stop-unconfirmed.json`, `error-stop-superseded.json`.
 
 ### Totals per day (`GET /summary/days`)
 
@@ -276,7 +286,7 @@ The remote listener exists for the tailnet door: the mini's Caddy terminates TLS
 
 `current_session.samples` is always `[]` here: the host sends no per-second ring on `/status`. A session's samples are served by `GET /sessions/:uuid`.
 
-After a connect, until the pad's first status frame arrives (about a second), `connected` is true and `belt_state` is `"unknown"`. `mode`, `speed_kmh` and `observed_at` are left out, because the previous connection's frame says nothing about the belt now. `/start` and `/speed` answer `503` and send nothing in that time, and also while the pad is not connected; `/stop` is always sent. A state byte the host does not know reads `"unknown(<byte>)"` instead. Golden file: `contracts/fixtures/status-no-frame.json`.
+After a connect, until the pad's first status frame arrives (about a second), `connected` is true and `belt_state` is `"unknown"`. `mode`, `speed_kmh` and `observed_at` are left out, because the previous connection's frame says nothing about the belt now. `/start` and `/speed` answer `503` and send nothing in that time, and also while the pad is not connected; `/stop` is accepted in both cases and holds. A state byte the host does not know reads `"unknown(<byte>)"` instead. Golden file: `contracts/fixtures/status-no-frame.json`.
 
 `adapter_error` (string, omitted when empty) appears only while `connected` is false and the host's Bluetooth adapter is the reason: off, not authorized, or still powering on. It holds the CoreBluetooth cause, and the daemon keeps retrying the adapter without a restart.
 

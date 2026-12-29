@@ -31,6 +31,9 @@ import Testing
       "error-bad-request": APIErrorBody.self,
       "error-not-found": APIErrorBody.self,
       "error-unavailable": APIErrorBody.self,
+      "error-not-running": APIErrorBody.self,
+      "error-stop-superseded": APIErrorBody.self,
+      "error-stop-unconfirmed": APIErrorBody.self,
     ]
   }
 

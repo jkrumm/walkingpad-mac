@@ -32,6 +32,15 @@ var (
 	// ErrStopped ends a start or speed command that a later stop cancelled.
 	// Handlers translate it to 409.
 	ErrStopped = errors.New("cancelled by a stop")
+	// ErrStarted ends a stop that a later start replaced before the belt was
+	// seen stopping. Handlers translate it to 409.
+	ErrStarted = errors.New("cancelled by a start")
+	// ErrNotRunning refuses a speed command on a belt that is not running or
+	// that a stop still holds. Handlers translate it to 409.
+	ErrNotRunning = errors.New("belt is not running")
+	// ErrStopUnconfirmed means the belt was not seen stopping or standing in
+	// time. Handlers translate it to 504.
+	ErrStopUnconfirmed = errors.New("stop not confirmed, use the pad's remote")
 	// ErrSyncDisabled signals the Argo sync worker has no credentials.
 	// Handlers translate to HTTP 503.
 	ErrSyncDisabled = errors.New("argo sync disabled")

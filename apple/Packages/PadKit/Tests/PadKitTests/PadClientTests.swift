@@ -111,6 +111,8 @@ final class FakeTransport: HTTPTransport, @unchecked Sendable {
     ("error-bad-request", 400, "limit must be a positive integer"),
     ("error-not-found", 404, "session not found"),
     ("error-unavailable", 503, "ble controller not connected"),
+    ("error-not-running", 409, "belt is not running"),
+    ("error-stop-unconfirmed", 504, "stop not confirmed, use the pad's remote"),
   ])
   func errorBodiesBecomePadErrors(name: String, status: Int, message: String) async throws {
     let transport = FakeTransport(status: status, body: try Fixtures.data(name))

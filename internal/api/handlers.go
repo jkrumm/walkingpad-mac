@@ -102,19 +102,12 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		speed = v
 	}
 
-	// If the belt is already active or ramping up, the start sequence sent by
-	// Controller.Start halts it (verified on the user's P1, 2026-05-17). Treat
-	// /start as idempotent: when running we either adjust the speed or no-op,
-	// instead of toggling the belt off. This keeps the menu-bar safe even if
-	// the cached UI state is stale.
+	// A start without a speed on a belt that is just stopping does nothing. An
+	// active or ramping belt is Controller.Start's to handle: it sends no start
+	// frame there, which would halt the belt (verified on the user's P1,
+	// 2026-05-17), and it ends a stop that still holds.
 	frame, _, connected := s.deps.Status.LastFrame()
-	if connected && (frame.State.IsRunning() || frame.State.IsStarting()) {
-		if speed > 0 {
-			if err := s.deps.Controller.SetSpeed(r.Context(), speed); err != nil {
-				s.writeControllerError(w, r, err)
-				return
-			}
-		}
+	if connected && frame.State == ble.BeltStopping && speed == 0 {
 		writeJSON(w, http.StatusOK, okResponse{OK: true})
 		return
 	}
@@ -382,8 +375,12 @@ func (s *Server) writeControllerError(w http.ResponseWriter, r *http.Request, er
 		writeError(w, http.StatusServiceUnavailable, "ble controller not connected")
 		return
 	}
-	if errors.Is(err, ErrStopped) {
+	if errors.Is(err, ErrStopped) || errors.Is(err, ErrStarted) || errors.Is(err, ErrNotRunning) {
 		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	if errors.Is(err, ErrStopUnconfirmed) {
+		writeError(w, http.StatusGatewayTimeout, ErrStopUnconfirmed.Error())
 		return
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {

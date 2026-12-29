@@ -12,7 +12,9 @@ import (
 //
 // Speed values are post-validation: handlers reject anything outside
 // [0.5, 6.0] for SetSpeed/SetStartSpeed and round to 0.1 km/h. Start accepts
-// speedKmh = 0, meaning "just send the start command without resetting speed".
+// speedKmh = 0, meaning "just send the start command without resetting speed";
+// on a belt that already runs it sends no start frame. SetSpeed never starts the
+// belt. Stop returns nil only once the belt was seen stopping or standing.
 type Controller interface {
 	Start(ctx context.Context, speedKmh float64) error
 	Stop(ctx context.Context) error

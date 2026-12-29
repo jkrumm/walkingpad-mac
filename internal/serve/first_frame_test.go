@@ -68,8 +68,8 @@ func (r *commandRig) do(t *testing.T, method, path, body string) (int, string) {
 }
 
 // Between a connect and the first status frame the belt may be running, and a
-// start frame would halt it: start and speed are refused and send nothing, a
-// stop still goes out, and the first frame ends the refusal.
+// start frame would halt it: start and speed are refused and send nothing, and
+// the first frame ends the refusal.
 func TestCommands_BeforeFirstFrame(t *testing.T) {
 	mode, _ := ble.EncodeSetMode(ble.ModeManual)
 	speed, _ := ble.EncodeSetSpeed(3.5)
@@ -116,17 +116,13 @@ func TestCommands_BeforeFirstFrame(t *testing.T) {
 				if got := r.link.snapshot(); len(got) != 0 {
 					t.Fatalf("frames before the first frame = %x, want none", got)
 				}
-				if code, body := r.do(t, "POST", "/stop", ""); code != 200 {
-					t.Errorf("stop: %d %s, want 200", code, body)
-				}
 
 				r.status.observe(ble.Status{State: cmd.first}, time.Now())
 				if code, body := r.do(t, "POST", cmd.path, cmd.body); code != 200 {
 					t.Errorf("after the first frame: %d %s, want 200", code, body)
 				}
-				want := append([][]byte{ble.EncodeStopBelt()}, cmd.want...)
-				if got := r.link.snapshot(); !slices.EqualFunc(got, want, equalFrame) {
-					t.Errorf("frames = %x, want %x", got, want)
+				if got := r.link.snapshot(); !slices.EqualFunc(got, cmd.want, equalFrame) {
+					t.Errorf("frames = %x, want %x", got, cmd.want)
 				}
 			})
 		}
