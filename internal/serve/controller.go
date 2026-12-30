@@ -115,10 +115,11 @@ func newController(link linkSender, status statusReader, log *slog.Logger) *cont
 // or ramping, settling at its stored START_SPEED pref instead, so the bump must
 // come after the belt reaches ACTIVE (verified on the user's P1, 2026-05-21).
 // speedKmh == 0 means "just start; leave the speed at the device default".
-// A start that is not refused ends an earlier stop that still holds.
+// A start that is not refused ends an earlier stop that still holds. A start
+// whose ctx is cancelled sends nothing more and leaves such a stop in force.
 func (c *controller) Start(ctx context.Context, speedKmh float64) error {
 	if speedKmh <= 0 {
-		return c.ensureRunning(c.stopSignal())
+		return c.ensureRunning(ctx, c.stopSignal())
 	}
 	return c.startAtSpeed(ctx, speedKmh)
 }
@@ -282,7 +283,7 @@ func (c *controller) SetStartSpeed(_ context.Context, speedKmh float64) error {
 // ends it with api.ErrStopped.
 func (c *controller) startAtSpeed(ctx context.Context, speedKmh float64) error {
 	stopped := c.stopSignal()
-	if err := c.ensureRunning(stopped); err != nil {
+	if err := c.ensureRunning(ctx, stopped); err != nil {
 		return err
 	}
 	return c.speedOnceActive(ctx, stopped, speedKmh)
@@ -297,7 +298,7 @@ func (c *controller) speedOnceActive(ctx context.Context, stopped <-chan struct{
 	if err != nil {
 		return fmt.Errorf("encode speed: %w", err)
 	}
-	return c.sendUnlessStopped(stopped, frame)
+	return c.sendUnlessStopped(ctx, stopped, frame)
 }
 
 // ensureRunning switches to manual mode and starts the belt unless it is
@@ -305,14 +306,14 @@ func (c *controller) speedOnceActive(ctx context.Context, stopped <-chan struct{
 // it (docs/protocol.md §8, POST /start), so the state check is load-bearing, not an
 // optimization. For the same reason it sends nothing and returns
 // api.ErrControllerUnavailable while the state is not known: no link, or no
-// frame of this connection yet. Unless refused, it ends a stop that still holds.
-func (c *controller) ensureRunning(stopped <-chan struct{}) error {
+// frame of this connection yet. Unless refused or cancelled, it ends a stop that still holds.
+func (c *controller) ensureRunning(ctx context.Context, stopped <-chan struct{}) error {
 	state, connected := c.currentState()
 	if !connected || state == ble.BeltUnknown {
 		return api.ErrControllerUnavailable
 	}
 	if state == ble.BeltActive || state.IsStarting() {
-		return c.unlessStopped(stopped, func() error {
+		return c.unlessStopped(ctx, stopped, func() error {
 			c.endLatch(api.ErrStarted)
 			return nil
 		})
@@ -321,10 +322,10 @@ func (c *controller) ensureRunning(stopped <-chan struct{}) error {
 	if err != nil {
 		return fmt.Errorf("encode mode: %w", err)
 	}
-	if err := c.sendUnlessStopped(stopped, modeFrame); err != nil {
+	if err := c.sendUnlessStopped(ctx, stopped, modeFrame); err != nil {
 		return err
 	}
-	return c.unlessStopped(stopped, func() error {
+	return c.unlessStopped(ctx, stopped, func() error {
 		if err := c.send(ble.EncodeStartBelt()); err != nil {
 			return err
 		}
@@ -375,23 +376,27 @@ func (c *controller) stopSignal() <-chan struct{} {
 	return c.stopped
 }
 
-// sendUnlessStopped queues one frame of a start or speed command, or returns
-// api.ErrStopped when a Stop came after the command.
-func (c *controller) sendUnlessStopped(stopped <-chan struct{}, frame []byte) error {
-	return c.unlessStopped(stopped, func() error { return c.send(frame) })
+// sendUnlessStopped queues one frame of a start or speed command under the
+// conditions of unlessStopped.
+func (c *controller) sendUnlessStopped(ctx context.Context, stopped <-chan struct{}, frame []byte) error {
+	return c.unlessStopped(ctx, stopped, func() error { return c.send(frame) })
 }
 
 // unlessStopped runs fn under mu, or returns api.ErrStopped when a Stop came
-// after the command that took stopped.
-func (c *controller) unlessStopped(stopped <-chan struct{}, fn func() error) error {
+// after the command that took stopped, or ctx's error when its client has gone:
+// a client gives up a start to stop the belt.
+func (c *controller) unlessStopped(ctx context.Context, stopped <-chan struct{}, fn func() error) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	select {
 	case <-stopped:
 		return api.ErrStopped
 	default:
-		return fn()
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return fn()
 }
 
 // send translates the BLE-level disconnect into the api-level

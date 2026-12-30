@@ -233,7 +233,7 @@ One stop frame can get lost: a stalled link drops it, and the P1 ignores a set-s
 - **Sent again.** The host repeats the stop frame when a fresh frame still reads ACTIVE after a reconnect, after the 3-2-1 ramp, or two frames after the last stop frame. It repeats nothing on any other state and never sends a start frame.
 - **Ends** when a fresh frame reads stopping, stopped or standby, on a new `/start` that is not refused, or after 30 s. For 8 s after a start frame, a standing belt does not count until the ramp has shown: the start may still be on its way.
 - **Answers.** `200` once the belt is seen stopping or standing. `504` with `stop not confirmed, use the pad's remote` after 15 s; the stop still holds for the rest of its 30 s. `409` with `cancelled by a start` when a later `/start` replaced it. Without a link it holds and answers the same way, never `503`.
-- **Other requests.** Every `/start` and `/speed` still in progress answers `409` with `cancelled by a stop` and sends nothing after it.
+- **Other requests.** Every `/start` and `/speed` still in progress answers `409` with `cancelled by a stop` and sends nothing after it. A `/start` or `/speed` whose client has closed the connection sends no further frame, and such a `/start` does not end a stop.
 - Golden files: `contracts/fixtures/error-stop-unconfirmed.json`, `error-stop-superseded.json`.
 
 ### Totals per day (`GET /summary/days`)

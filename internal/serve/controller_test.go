@@ -17,6 +17,7 @@ type fakeSender struct {
 	mu     sync.Mutex
 	frames [][]byte
 	err    error
+	onSend func() // if set, runs after each accepted frame
 }
 
 func (f *fakeSender) Send(frame []byte) error {
@@ -26,6 +27,9 @@ func (f *fakeSender) Send(frame []byte) error {
 		return f.err
 	}
 	f.frames = append(f.frames, append([]byte(nil), frame...))
+	if f.onSend != nil {
+		f.onSend()
+	}
 	return nil
 }
 

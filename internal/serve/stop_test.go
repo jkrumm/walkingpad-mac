@@ -1,9 +1,15 @@
 package serve
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -302,6 +308,142 @@ func TestStart_RefusedKeepsTheStop(t *testing.T) {
 		r.wantStops(1, "after the reconnect")
 		r.wantPending(done, "belt still active")
 	})
+}
+
+// A start whose client has gone is nobody's wish any more: it must not move the
+// belt under the person who just pressed Stop.
+func TestStart_CancelledKeepsTheStop(t *testing.T) {
+	for _, state := range []ble.BeltState{ble.BeltStopped, ble.BeltActive, ble.BeltStarting2} {
+		for _, speed := range []float64{0, 3.5} {
+			t.Run(fmt.Sprintf("%s speed %g", state, speed), func(t *testing.T) {
+				stopTest(t, func(r *stopRig) {
+					r.frames(state)
+					stop := r.stop()
+					ctx, cancel := context.WithCancel(context.Background())
+					cancel()
+					start := r.async(func() error { return r.c.Start(ctx, speed) })
+					r.wantDone(start, context.Canceled, "start")
+					r.wantStops(1, "after the start")
+					r.wantPending(stop, "after the start")
+					if !r.c.startSentAt.IsZero() {
+						t.Error("startSentAt is set, no start frame was sent")
+					}
+					r.frames(ble.BeltActive, ble.BeltActive)
+					r.wantStops(2, "belt active")
+					r.frames(ble.BeltStopping)
+					r.wantDone(stop, nil, "belt obeyed")
+				})
+			})
+		}
+	}
+}
+
+func TestStart_CancelledAfterTheModeFrame_SendsNoStart(t *testing.T) {
+	for _, speed := range []float64{0, 3.5} {
+		t.Run(fmt.Sprintf("speed %g", speed), func(t *testing.T) {
+			stopTest(t, func(r *stopRig) {
+				r.frames(ble.BeltStopped)
+				stop := r.stop()
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				r.link.onSend = cancel
+				start := r.async(func() error { return r.c.Start(ctx, speed) })
+				r.wantDone(start, context.Canceled, "start")
+				r.wantPending(stop, "after the start")
+				mode, _ := ble.EncodeSetMode(ble.ModeManual)
+				want := [][]byte{ble.EncodeStopBelt(), mode}
+				if got := r.link.snapshot(); !slices.EqualFunc(got, want, equalFrame) {
+					t.Fatalf("frames = %x, want %x", got, want)
+				}
+			})
+		})
+	}
+}
+
+func TestSetSpeed_CancelledSendsNothing(t *testing.T) {
+	stopTest(t, func(r *stopRig) {
+		r.frames(ble.BeltActive)
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		done := r.async(func() error { return r.c.SetSpeed(ctx, 3) })
+		r.wantDone(done, context.Canceled, "speed")
+		r.wantStops(0, "speed")
+	})
+}
+
+// hookedStatus runs onRead when the HTTP handler reads the belt state, which it
+// does after it has read the body and before it calls the controller.
+type hookedStatus struct {
+	*statusProvider
+	onRead func()
+}
+
+func (h hookedStatus) LastFrame() (ble.Status, time.Time, bool) {
+	h.onRead()
+	return h.statusProvider.LastFrame()
+}
+
+// The same through a real connection the client closes: net/http must turn that
+// into the cancelled ctx the controller looks at. Real clock, no bubble.
+func TestStart_ClientClosesTheConnection(t *testing.T) {
+	for _, body := range []string{"", `{"speed_kmh":3.5}`} {
+		t.Run("body "+body, func(t *testing.T) {
+			link, status := &fakeSender{}, newStatusProvider("test pad")
+			c := newTestController(link, status)
+			status.markConnected("a")
+			c.onConnect()
+			status.observe(ble.Status{State: ble.BeltActive}, time.Now())
+			c.onFrame(ble.BeltActive)
+			c.latchStop()
+
+			clientCtx, closeClient := context.WithCancel(t.Context())
+			defer closeClient()
+			var serverCtx context.Context
+			var logs bytes.Buffer
+			h := api.New(api.Config{Addr: "127.0.0.1:0", Version: "test"}, api.Deps{
+				Controller: c,
+				Status: hookedStatus{status, func() {
+					closeClient()
+					select {
+					case <-serverCtx.Done():
+					case <-time.After(5 * time.Second):
+						t.Error("the server did not notice the closed client")
+					}
+				}},
+				Logger: slog.New(slog.NewTextHandler(&logs, nil)),
+			}).Handler()
+			handled := make(chan struct{})
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				defer close(handled)
+				serverCtx = req.Context()
+				h.ServeHTTP(w, req)
+			}))
+			defer srv.Close()
+
+			req, err := http.NewRequestWithContext(clientCtx, http.MethodPost, srv.URL+"/start", strings.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := http.DefaultClient.Do(req)
+			if err == nil {
+				_ = resp.Body.Close()
+			}
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("client: got %v, want context.Canceled", err)
+			}
+			<-handled
+
+			c.onFrame(ble.BeltActive)
+			c.onFrame(ble.BeltActive)
+			want := [][]byte{ble.EncodeStopBelt(), ble.EncodeStopBelt()}
+			if got := link.snapshot(); !slices.EqualFunc(got, want, equalFrame) {
+				t.Errorf("frames = %x, want %x", got, want)
+			}
+			if s := logs.String(); !strings.Contains(s, "status=504") || strings.Contains(s, "level=ERROR") {
+				t.Errorf("log = %q, want status=504 and no error line", s)
+			}
+		})
+	}
 }
 
 func TestSetSpeed_NeverStartsTheBelt(t *testing.T) {
