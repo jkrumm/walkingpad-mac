@@ -38,8 +38,9 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	cur := s.deps.Manager.CurrentSession()
 
 	resp := statusResponse{
-		Connected: connected,
-		Device:    deviceJSON(dev),
+		Connected:      connected,
+		RecordingError: s.deps.Status.RecordingError(),
+		Device:         deviceJSON(dev),
 	}
 	if !connected {
 		resp.AdapterError = s.deps.Status.AdapterError()

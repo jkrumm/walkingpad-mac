@@ -33,10 +33,8 @@ public final class PadStore {
   /// The start or stop that failed while the popover was closed, for the menu bar item; cleared
   /// when the popover opens or a command succeeds.
   public private(set) var unseenFailure: PadCommand?
-  /// Kept while the pad or the host is gone or does not know the belt's state; nil for a new host.
+  /// Kept while the pad or the host is gone or the belt's state is unknown; nil for a new host.
   public private(set) var lastReading: BeltReading?
-  /// The last answer with a pad behind it did not know the belt's state.
-  private var beltUnknown = false
   /// The host could not confirm the last stop, so the belt may still move.
   private var stopUnconfirmed = false
   /// The speed last asked for, shown until the belt reports it.
@@ -142,7 +140,6 @@ public final class PadStore {
     commandError = nil
     unseenFailure = nil
     lastReading = nil
-    beltUnknown = false
     stopUnconfirmed = false
     speedTarget = nil
     phase = client == nil ? .unconfigured : .connecting
@@ -191,13 +188,9 @@ public final class PadStore {
     status = answer
     let read = PadPhase(status: answer)
     switch read {
-    case .beltUnknown:
-      beltUnknown = true
-      phase = lastReading?.phase ?? .beltUnknown
-    case .padDisconnected:
+    case .beltUnknown, .padDisconnected:
       phase = read
     default:
-      beltUnknown = false
       phase = read
       lastReading = BeltReading(phase: read, speedKmh: answer.speedKmh ?? 0, seenAt: now())
       if stopUnconfirmed, read == .stopping || read == .standby {
@@ -217,16 +210,15 @@ public final class PadStore {
   /// The speed to show: the one asked for until the belt reports it, else the belt's.
   public var displayedSpeed: Double {
     if let speedTarget { return speedTarget }
-    if beltUnknown, phase.isMoving { return lastReading?.speedKmh ?? 0 }
     return status?.speedKmh ?? 0
   }
 
-  /// The belt was moving when the pad or the host dropped out.
+  /// The belt was moving when the pad or the host dropped out, or its state became unknown.
   public var lostWhileMoving: Bool {
     !phase.hasPad && lastReading?.phase.isMoving == true
   }
 
-  public var canStart: Bool { !canStop && phase == .standby && !beltUnknown }
+  public var canStart: Bool { !canStop && phase == .standby }
   /// Whenever the belt may move: it starts or walks, a command is in flight, a stop was not
   /// confirmed, or it was moving when the pad or the host dropped out.
   public var canStop: Bool {
@@ -236,7 +228,7 @@ public final class PadStore {
   }
   /// Speed changes queue behind each other, so a held hotkey ends at the last speed asked for.
   public var canChangeSpeed: Bool {
-    phase == .active && !beltUnknown && (command == nil || command == .speed)
+    phase == .active && (command == nil || command == .speed)
   }
 
   /// The hotkey: stop a belt that may move, without asking first; else start it only if a fresh

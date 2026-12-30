@@ -77,6 +77,7 @@ type fakeStatus struct {
 	connected bool
 	dev       DeviceInfo
 	adapter   string
+	recording string
 }
 
 func (f *fakeStatus) LastFrame() (ble.Status, time.Time, bool) {
@@ -84,6 +85,7 @@ func (f *fakeStatus) LastFrame() (ble.Status, time.Time, bool) {
 }
 func (f *fakeStatus) DeviceInfo() DeviceInfo { return f.dev }
 func (f *fakeStatus) AdapterError() string   { return f.adapter }
+func (f *fakeStatus) RecordingError() string { return f.recording }
 
 type fakeSyncer struct {
 	synced, failed int

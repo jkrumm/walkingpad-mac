@@ -147,7 +147,7 @@ import Testing
   }
 
   @Test(arguments: ["status-unknown", "status-no-frame"])
-  func anUnknownBeltStateKeepsTheLastKnownOneAndOffersNoStart(fixture: String) async throws {
+  func anUnknownBeltStateIsItsOwnPhaseWithStopWhileItMayMove(fixture: String) async throws {
     let store = try store()
     host.answer(.fixture(fixture))
     await store.refresh()
@@ -157,14 +157,16 @@ import Testing
     await store.refresh()
     host.answer(.fixture(fixture))
     await store.refresh()
-    #expect(store.phase == .active && store.canStop && !store.canChangeSpeed)
-    #expect(store.displayedSpeed == 4.5)
+    #expect(store.phase == .beltUnknown && store.canStop && !store.canStart)
+    #expect(!store.canChangeSpeed && store.lastReading?.speedKmh == 4.5)
 
     host.answer(.fixture("status-standby"))
     await store.refresh()
     host.answer(.fixture(fixture))
     await store.refresh()
-    #expect(store.phase == .standby && !store.canStart && !store.canStop)
+    #expect(store.phase == .beltUnknown && !store.canStart && !store.canStop)
+    let title = MenuBarContent(phase: store.phase, status: store.status, speed: 0)
+    #expect(title.symbol == "antenna.radiowaves.left.and.right.slash" && title.text == nil)
 
     store.configure(PadClient(baseURL: try #require(base), transport: host))
     await store.refresh()

@@ -13,6 +13,7 @@ struct PopoverView: View {
       if store.phase.hasPad {
         SpeedPanel(store: store)
         ControlPanel(store: store)
+        RecordingWarning(store: store)
         if let session = store.status?.currentSession {
           TotalsSection(title: "This walk", totals: WalkTotals(session))
         }
@@ -26,6 +27,7 @@ struct PopoverView: View {
           CommandError(store: store)
         }
         PhaseNotice(store: store)
+        RecordingWarning(store: store)
       }
       if let status = store.status {
         TodaySection(totals: WalkTotals(today: status))
@@ -44,7 +46,8 @@ private struct PopoverHeader: View {
   let store: PadStore
 
   var body: some View {
-    let content = MenuBarContent(phase: store.phase, status: store.status, speed: 0)
+    // No status: the header's symbol shows the state, the recording warning has its own line.
+    let content = MenuBarContent(phase: store.phase, status: nil, speed: 0)
     HStack(spacing: 10) {
       Image(systemName: content.symbol)
         .font(.title2)
@@ -202,6 +205,24 @@ private struct CommandError: View {
       Label(error, systemImage: "exclamationmark.triangle.fill")
         .font(.caption)
         .foregroundStyle(.red)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+}
+
+/// The host cannot write the walk to its database.
+private struct RecordingWarning: View {
+  let store: PadStore
+
+  var body: some View {
+    if let reason = store.status?.recordingError {
+      // Nothing is written while the belt stands, so the failure is then the last walk's.
+      let lead =
+        store.phase.isMoving || store.lostWhileMoving
+        ? "This walk is not being recorded" : "The last walk was not fully recorded"
+      Label("\(lead): \(reason).", systemImage: "exclamationmark.triangle.fill")
+        .font(.callout)
+        .foregroundStyle(.orange)
         .fixedSize(horizontal: false, vertical: true)
     }
   }

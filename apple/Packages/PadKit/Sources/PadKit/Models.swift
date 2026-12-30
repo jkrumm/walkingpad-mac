@@ -140,6 +140,10 @@ public struct Device: Codable, Equatable, Sendable {
 /// omits `speed_kmh` when it is 0.
 public struct Status: Codable, Equatable, Sendable {
   public let connected: Bool
+  /// Why the host's Bluetooth is unusable; only while the pad is not connected.
+  public let adapterError: String?
+  /// Why the walk is not reaching the host's database; nil once a write succeeds.
+  public let recordingError: String?
   public let beltState: BeltState?
   public let mode: BeltMode?
   public let speedKmh: Double?

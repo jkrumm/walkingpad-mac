@@ -73,6 +73,18 @@
       {"connected":false,"current_session":null,"today":\(today),"device":\(noDevice)}
       """
 
+    static let adapterOff = """
+      {"connected":false,"adapter_error":"Bluetooth is powered off","current_session":null,\
+      "today":\(today),"device":\(noDevice)}
+      """
+
+    static var notRecording: String {
+      walking("active", speed: 4.5, durationS: 1564, distanceM: 1890)
+        .replacingOccurrences(
+          of: #""connected":true,"#,
+          with: #""connected":true,"recording_error":"the disk is full","#)
+    }
+
     static let beltUnknown = """
       {"connected":true,"belt_state":"unknown","current_session":null,"today":\(today),\
       "device":\(device)}

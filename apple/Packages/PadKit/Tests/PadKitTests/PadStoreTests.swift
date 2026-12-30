@@ -146,7 +146,7 @@ final class RecordingSleeper: Sendable {
   @Test(arguments: [
     (ScriptedHost.Answer.fixture("status-standby"), PadPhase.standby, true),
     (.fixture("status-active"), .active, true),
-    (.fixture("status-disconnected"), .padDisconnected, true),
+    (.fixture("status-disconnected"), .padDisconnected(adapterError: nil), true),
     (
       .failure(status: 401, body: #"{"error":"missing or bad bearer token"}"#), .unauthorized, false
     ),

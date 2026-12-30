@@ -18,14 +18,14 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
 - History (`HistoryStore` in PadKit, `HistoryView`) only issues GETs. A day is the host's local calendar day and a
   walk counts on the day it started (`GET /summary/days`, `docs/protocol.md` section 8).
 - `PadStore` (PadKit) is the one source of truth: it polls `GET /status` (`PollingPolicy`: 1 s while the
-  belt moves, a session is open or the popover shows, 10 s otherwise, never without a host), maps every
+  belt moves or its state is unknown, a session is open or the popover shows, 10 s otherwise, never without a host), maps every
   answer to one `PadPhase` and sends the commands. Views and hotkeys only read it and call it; behaviour
   goes into PadKit with a test, the app target has none. Speed changes only while `active`, and a queued
   speed goes out only after a fresh `/status` still reads active: the host answers `/speed` on a stopped
   belt with 409. `canStop` is true whenever the belt may
   move (starting or active, any command in flight, an unconfirmed stop, or moving when the pad or host dropped
   out). A stop cancels the pending request without waiting for it, and only the newest command's return counts.
-  An unknown belt state keeps the last known one and never offers Start. `toggle()` stops without a read, and
+  An unknown belt state is its own phase: no Start, and Stop as long as the last known state moved. `toggle()` stops without a read, and
   starts only after a fresh `/status` reads standing.
 - Settings is a `Window` scene, never the `Settings` scene (an accessory app cannot bring it forward).
   The host URL and start speed live in UserDefaults (`-hostURL <url>` overrides the URL for one run),

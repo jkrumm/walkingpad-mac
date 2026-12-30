@@ -290,6 +290,8 @@ After a connect, until the pad's first status frame arrives (about a second), `c
 
 `adapter_error` (string, omitted when empty) appears only while `connected` is false and the host's Bluetooth adapter is the reason: off, not authorized, or still powering on. It holds the CoreBluetooth cause, and the daemon keeps retrying the adapter without a restart.
 
+`recording_error` (string, omitted when empty) says that a walk is not reaching the database: `"the disk is full"` or `"the database refuses writes"`; the cause is only in the log. It stays until a sample or a session close is written again, so a frame that stores nothing keeps it. The belt walks on. Golden file: `contracts/fixtures/status-not-recording.json`; `status-adapter-off.json` shows `adapter_error`.
+
 ## macOS Bluetooth permission and deployment
 
 

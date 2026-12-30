@@ -35,6 +35,9 @@ type StatusProvider interface {
 	// AdapterError says why the host's Bluetooth adapter is unusable (off, not
 	// authorized, still powering on); empty when it works.
 	AdapterError() string
+	// RecordingError says why the walk is not reaching the database; empty once
+	// a write succeeds.
+	RecordingError() string
 }
 
 // DeviceInfo mirrors the per-device fields the /status JSON exposes.

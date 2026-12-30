@@ -54,6 +54,8 @@
         name: "token-unreadable", answer: .http(401, #"{"error":"missing or bad bearer token"}"#),
         tokenUnreadable: true),
       Scenario(name: "disconnected", answer: .json(SnapshotStatus.disconnected)),
+      Scenario(name: "adapter-off", answer: .json(SnapshotStatus.adapterOff)),
+      Scenario(name: "not-recording", answer: .json(SnapshotStatus.notRecording)),
       Scenario(name: "belt-unknown", answer: .json(SnapshotStatus.beltUnknown)),
       Scenario(name: "standby", answer: .json(SnapshotStatus.standby)),
       Scenario(name: "start-pending", answer: .json(SnapshotStatus.standby), startInFlight: true),

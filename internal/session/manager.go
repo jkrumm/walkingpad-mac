@@ -72,8 +72,9 @@ type Manager struct {
 	store *store.Store
 	log   *slog.Logger
 
-	mu  sync.Mutex
-	cur *runState
+	mu     sync.Mutex
+	cur    *runState
+	writes uint64 // samples appended and sessions closed
 }
 
 // runState holds the in-memory accumulators for the currently open session.
@@ -169,6 +170,14 @@ func (m *Manager) HasOpenSession() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.cur != nil
+}
+
+// Writes counts the samples and closes that reached the store. A frame that
+// stores nothing leaves it as it is, so a caller can tell a good write from none.
+func (m *Manager) Writes() uint64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.writes
 }
 
 // CurrentSessionView is a read-only snapshot of the in-flight session, taken
@@ -343,6 +352,7 @@ func (m *Manager) Ingest(ctx context.Context, frame ble.Status, now time.Time) e
 	if _, err := m.store.AppendSample(ctx, smp); err != nil {
 		return fmt.Errorf("append sample: %w", err)
 	}
+	m.writes++
 
 	m.applyFrame(frame.State, frame.SpeedKmh, frame.Distance, frame.Steps, now)
 	return nil
@@ -536,6 +546,7 @@ func (m *Manager) closeLocked(ctx context.Context, endedAt time.Time) error {
 		"max_speed_kmh", totals.MaxSpeedKmh,
 		"kcal", totals.Kcal,
 	)
+	m.writes++
 	m.cur = nil
 	return nil
 }

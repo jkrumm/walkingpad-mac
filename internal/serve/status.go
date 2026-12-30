@@ -1,12 +1,17 @@
 package serve
 
 import (
+	"errors"
 	"strings"
 	"sync"
 	"time"
 
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+
 	"github.com/jkrumm/walkingpad-mac/internal/api"
 	"github.com/jkrumm/walkingpad-mac/internal/ble"
+	"github.com/jkrumm/walkingpad-mac/internal/session"
 )
 
 // statusProvider is the api.StatusProvider implementation backed by live BLE
@@ -23,6 +28,7 @@ type statusProvider struct {
 	address   string
 	name      string
 	adapter   string // why the adapter is unusable; empty when it works
+	recording string // why the last write of a walk failed; empty once one succeeds
 }
 
 // newStatusProvider constructs an empty provider. name is the human-readable
@@ -77,6 +83,42 @@ func (s *statusProvider) AdapterError() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.adapter
+}
+
+// record runs one manager call that may write the walk and keeps what it says
+// about recording: a failure stays until a later call really writes. The cause
+// is the caller's to log.
+func (s *statusProvider) record(mgr *session.Manager, call func() error) error {
+	before := mgr.Writes()
+	err := call()
+	wrote := mgr.Writes() != before
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case err != nil:
+		s.recording = recordingReason(err)
+	case wrote:
+		s.recording = ""
+	}
+	return err
+}
+
+// recordingReason is what /status says about a failed write, without Go error
+// text: the token listener hands it to tailnet clients.
+func recordingReason(err error) string {
+	var se *sqlite.Error
+	if errors.As(err, &se) && se.Code()&0xff == sqlite3.SQLITE_FULL {
+		return "the disk is full"
+	}
+	return "the database refuses writes"
+}
+
+// RecordingError implements api.StatusProvider.
+func (s *statusProvider) RecordingError() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.recording
 }
 
 // adapterReason is the CoreBluetooth cause without the wrapping prefixes

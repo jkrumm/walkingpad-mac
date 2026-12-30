@@ -67,6 +67,12 @@ import Testing
     #expect(title([.time, .distance, .steps]) == nil)
   }
 
+  @Test func menuBarWarnsBesideItsUsualTextWhenAWalkIsNotRecorded() throws {
+    let status = try Fixtures.decode(Status.self, "status-not-recording")
+    let content = MenuBarContent(phase: .active, status: status, speed: 3.5, locale: english)
+    #expect(content == MenuBarContent(symbol: "exclamationmark.triangle.fill", text: "3.5 km/h"))
+  }
+
   @Test func menuBarWhenIdleShowsTodaysDistanceAndSteps() throws {
     let status = try Fixtures.decode(Status.self, "status-standby")
     let content = MenuBarContent(phase: .standby, status: status, speed: 0, locale: english)
@@ -88,7 +94,8 @@ import Testing
 
   @Test func menuBarHasADistinctSymbolWithoutHostOrPad() {
     let unreachable = MenuBarContent(phase: .hostUnreachable("x"), status: nil, speed: 0)
-    let disconnected = MenuBarContent(phase: .padDisconnected, status: nil, speed: 0)
+    let disconnected = MenuBarContent(
+      phase: .padDisconnected(adapterError: nil), status: nil, speed: 0)
     let idle = MenuBarContent(phase: .standby, status: nil, speed: 0)
     #expect(Set([unreachable.symbol, disconnected.symbol, idle.symbol]).count == 3)
     #expect(unreachable.text == nil && disconnected.text == nil)

@@ -59,6 +59,17 @@ func TestContractFixtures(t *testing.T) {
 		{name: "health", method: "GET", path: "/health", status: 200},
 		{name: "health-sync-on", method: "GET", path: "/health", status: 200, sync: true, setup: seedClosedSessions},
 		{name: "status-disconnected", method: "GET", path: "/status", status: 200},
+		{
+			name: "status-adapter-off", method: "GET", path: "/status", status: 200,
+			setup: func(_ *testing.T, r *rig) { r.status.adapter = "Bluetooth is powered off" },
+		},
+		{
+			name: "status-not-recording", method: "GET", path: "/status", status: 200,
+			setup: func(t *testing.T, r *rig) {
+				statusCase("", ble.BeltActive, ble.ModeManual, 4.5).setup(t, r)
+				r.status.recording = "the disk is full"
+			},
+		},
 		statusCase("status-stopped", ble.BeltStopped, ble.ModeStandby, 0),
 		statusCase("status-starting", ble.BeltStarting2, ble.ModeManual, 0),
 		statusCase("status-active", ble.BeltActive, ble.ModeManual, 4.5),

@@ -75,7 +75,8 @@ public struct MenuBarContent: Equatable, Sendable {
   /// While walking, the chosen values of speed, the walk's time, distance and steps; otherwise
   /// today's distance and steps, as far as they are chosen. No text when none is chosen, and a
   /// distinct symbol and no text when there is no host or no pad. A failed start or stop the user
-  /// has not seen replaces all of it with a warning.
+  /// has not seen replaces all of it with a warning; a walk the host cannot record shows the
+  /// warning symbol beside the usual text.
   public init(
     phase: PadPhase, status: Status?, speed: Double, values: MenuBarValues = .all,
     failure: PadCommand? = nil, locale: Locale = .current
@@ -86,6 +87,14 @@ public struct MenuBarContent: Equatable, Sendable {
         text: failure == .stop ? "Stop failed" : "Start failed")
       return
     }
+    let usual = Self(usual: phase, status: status, speed: speed, values: values, locale: locale)
+    let symbol = status?.recordingError == nil ? usual.symbol : "exclamationmark.triangle.fill"
+    self.init(symbol: symbol, text: usual.text)
+  }
+
+  private init(
+    usual phase: PadPhase, status: Status?, speed: Double, values: MenuBarValues, locale: Locale
+  ) {
     switch phase {
     case .unconfigured:
       self.init(symbol: "gearshape", text: nil)
@@ -93,7 +102,7 @@ public struct MenuBarContent: Equatable, Sendable {
       self.init(symbol: "network.slash", text: nil)
     case .unauthorized, .tokenUnreadable:
       self.init(symbol: "lock", text: nil)
-    case .padDisconnected:
+    case .padDisconnected, .beltUnknown:
       self.init(symbol: "antenna.radiowaves.left.and.right.slash", text: nil)
     case .starting, .active, .stopping:
       let session = status?.currentSession.map(WalkTotals.init)
@@ -103,8 +112,6 @@ public struct MenuBarContent: Equatable, Sendable {
         parts += Self.totals(session, values: values.subtracting(.speed), locale: locale)
       }
       self.init(symbol: "figure.walk", text: Self.join(parts))
-    case .beltUnknown:
-      self.init(symbol: "figure.stand", text: nil)
     case .standby:
       let today = status.map { WalkTotals(today: $0) } ?? .zero
       let parts = Self.totals(

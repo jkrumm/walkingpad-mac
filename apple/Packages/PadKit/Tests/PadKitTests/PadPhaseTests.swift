@@ -13,7 +13,9 @@ import Testing
     ("status-starting", .starting),
     ("status-active", .active),
     ("status-stopping", .stopping),
-    ("status-disconnected", .padDisconnected),
+    ("status-disconnected", .padDisconnected(adapterError: nil)),
+    ("status-adapter-off", .padDisconnected(adapterError: "Bluetooth is powered off")),
+    ("status-not-recording", .active),
   ])
   func everyFixtureStatusMapsToOnePhase(name: String, phase: PadPhase) throws {
     let status = try Fixtures.decode(Status.self, name)
@@ -23,9 +25,18 @@ import Testing
   @Test func connectedWithoutAFrameYetHasAnUnknownBelt() throws {
     let status = try Fixtures.decode(Status.self, "status-disconnected")
     let connected = Status(
-      connected: true, beltState: nil, mode: nil, speedKmh: nil, observedAt: nil,
+      connected: true, adapterError: nil, recordingError: nil, beltState: nil, mode: nil,
+      speedKmh: nil, observedAt: nil,
       currentSession: nil, today: status.today, device: status.device)
     #expect(PadPhase(status: connected) == .beltUnknown)
+  }
+
+  @Test func theAdapterReasonIsTheAdvice() {
+    #expect(
+      PadPhase.padDisconnected(adapterError: "Bluetooth is powered off").advice
+        == "The host cannot use Bluetooth: Bluetooth is powered off.")
+    #expect(
+      PadPhase.padDisconnected(adapterError: nil).advice?.hasSuffix("Switch the pad on.") == true)
   }
 
   @Test func a401IsUnauthorized() {
@@ -61,7 +72,8 @@ import Testing
   @Test func onlyTheBeltStatesMove() {
     let moving = [PadPhase.starting, .active, .stopping]
     let still: [PadPhase] = [
-      .unconfigured, .connecting, .hostUnreachable("x"), .unauthorized, .padDisconnected,
+      .unconfigured, .connecting, .hostUnreachable("x"), .unauthorized,
+      .padDisconnected(adapterError: nil),
       .standby, .beltUnknown,
     ]
     let movingCount = moving.filter { $0.isMoving }.count
@@ -77,7 +89,8 @@ import Testing
     (.connecting, false, false, PollingPolicy.slow),
     (.hostUnreachable("x"), false, false, PollingPolicy.slow),
     (.unauthorized, false, false, PollingPolicy.slow),
-    (.padDisconnected, false, false, PollingPolicy.slow),
+    (.padDisconnected(adapterError: nil), false, false, PollingPolicy.slow),
+    (.beltUnknown, false, false, PollingPolicy.fast),
     (.standby, false, false, PollingPolicy.slow),
     (.standby, true, false, PollingPolicy.fast),
     (.standby, false, true, PollingPolicy.fast),

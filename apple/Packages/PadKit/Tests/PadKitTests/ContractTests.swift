@@ -20,6 +20,8 @@ import Testing
       "summary-days": DaySummaries.self,
       "summary-days-empty": DaySummaries.self,
       "status-disconnected": Status.self,
+      "status-adapter-off": Status.self,
+      "status-not-recording": Status.self,
       "status-stopped": Status.self,
       "status-starting": Status.self,
       "status-active": Status.self,
