@@ -27,6 +27,9 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
   out). A stop cancels the pending request without waiting for it, and only the newest command's return counts.
   An unknown belt state is its own phase: no Start, and Stop as long as the last known state moved. `toggle()` stops without a read, and
   starts only after a fresh `/status` reads standing.
+- Shortcuts, Spotlight and Siri: `WalkingPad/Intents.swift` only calls PadKit `WalkActions`, which holds the rules
+  (Start and speed act on a fresh `/status`, Stop sends without one). `AppDelegate.init` hands it to
+  `AppDependencyManager` after the saved host is configured. `make check-apple` fails without `Metadata.appintents`.
 - Settings is a `Window` scene, never the `Settings` scene (an accessory app cannot bring it forward).
   The host URL and start speed live in UserDefaults (`-hostURL <url>` overrides the URL for one run),
   the token in the Keychain. PadKit `HostAccess` owns the token rule: an unreadable one is read again on the first

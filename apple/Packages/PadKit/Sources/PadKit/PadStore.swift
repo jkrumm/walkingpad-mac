@@ -205,7 +205,11 @@ public final class PadStore {
     if phase != .active || reported || expired { speedTarget = nil }
   }
 
-  // MARK: - Commands
+}
+
+// MARK: - Commands
+
+extension PadStore {
 
   /// The speed to show: the one asked for until the belt reports it, else the belt's.
   public var displayedSpeed: Double {
@@ -248,10 +252,8 @@ public final class PadStore {
     guard client != nil, !isToggling else { return }
     isToggling = true
     defer { isToggling = false }
-    let serial = commandSerial
-    let fresh = await read()
-    // A command sent while this one was reading outranks the press.
-    guard serial == commandSerial, let fresh else { return }
+    let (fresh, overtaken) = await freshRead()
+    guard !overtaken, let fresh else { return }
     switch fresh {
     case .success(let answer):
       switch PadPhase(status: answer) {
@@ -264,11 +266,30 @@ public final class PadStore {
     }
   }
 
+  /// `/status` as of now, for a caller that must not act on the shown state, which can be seconds
+  /// old. `overtaken`: a command was sent while it was reading, and that one outranks the caller's.
+  func freshRead() async -> (result: Result<Status, any Error>?, overtaken: Bool) {
+    let serial = commandSerial
+    var result = await read()
+    // The first 401 makes the store read an unreadable token again; ask once more with it.
+    if case .failure(let error)? = result, PadPhase(error: error) == .unauthorized, !phase.isRefusal
+    {
+      result = await read()
+    }
+    return (result, serial != commandSerial)
+  }
+
   /// Starts the belt at `speedKmh`, or at `startSpeed`.
   public func start(speedKmh: Double? = nil) async {
-    guard canStart, let client else { return }
-    let speed = SpeedRange.clamp(speedKmh ?? startSpeed)
-    await perform(.start) { try await client.start(speedKmh: speed) }
+    await sendStart(speedKmh ?? startSpeed)
+  }
+
+  /// `start` with the outcome; nil when nothing was sent.
+  @discardableResult
+  func sendStart(_ kmh: Double) async -> Result<Void, any Error>? {
+    guard canStart, let client else { return nil }
+    let speed = SpeedRange.clamp(kmh)
+    return await perform(.start) { try await client.start(speedKmh: speed) }
   }
 
   /// Cancels the command in flight and does not wait for it.
@@ -277,10 +298,13 @@ public final class PadStore {
     await sendStop()
   }
 
-  private func sendStop() async {
-    guard let client else { return }
+  /// Sends `/stop` whatever the store has seen, for a caller that must not be held back by
+  /// `canStop`: it is false in an app just launched. nil without a host.
+  @discardableResult
+  func sendStop() async -> Result<Void, any Error>? {
+    guard let client else { return nil }
     speedTarget = nil
-    await perform(.stop) { try await client.stop() }
+    return await perform(.stop) { try await client.stop() }
   }
 
   /// One or more 0.5 km/h steps up (positive) or down from the shown speed. Only while walking:
@@ -292,12 +316,18 @@ public final class PadStore {
 
   /// A speed for the walking belt. While one is being sent, the newest one asked for follows it.
   public func setSpeed(_ kmh: Double) async {
-    guard canChangeSpeed, let client else { return }
+    await sendSpeed(kmh)
+  }
+
+  /// `setSpeed` with the outcome; nil when nothing was sent, or the speed only queued.
+  @discardableResult
+  func sendSpeed(_ kmh: Double) async -> Result<Void, any Error>? {
+    guard canChangeSpeed, let client else { return nil }
     speedTarget = SpeedRange.clamp(kmh)
     speedTargetSetAt = now()
-    guard command == nil else { return }
+    guard command == nil else { return nil }
     let asked = generation
-    await perform(.speed) { [self] in
+    return await perform(.speed) { [self] in
       var sent: Double?
       while asked == generation, let target = speedTarget, target != sent {
         // A speed that queued behind the first goes out only to a belt that still walks: the
@@ -318,7 +348,10 @@ public final class PadStore {
     try await client.setStartSpeed(SpeedRange.clamp(kmh))
   }
 
-  private func perform(_ kind: PadCommand, _ call: @escaping () async throws -> Void) async {
+  /// Runs one command and returns what its request got, also when a newer one replaced it.
+  private func perform(_ kind: PadCommand, _ call: @escaping () async throws -> Void) async
+    -> Result<Void, any Error>
+  {
     pending?.cancel()
     commandSerial += 1
     let serial = commandSerial
@@ -328,7 +361,7 @@ public final class PadStore {
     let request = Task { try await call() }
     pending = request
     let result = await request.result
-    guard serial == commandSerial else { return }
+    guard serial == commandSerial else { return result }
     pending = nil
     command = nil
     switch result {
@@ -344,6 +377,7 @@ public final class PadStore {
       fail(kind, reason: PadPhase.describe(error))
     }
     await refresh()
+    return result
   }
 
   private func fail(_ kind: PadCommand, reason: String) {

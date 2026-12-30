@@ -78,6 +78,8 @@ check-apple: ## xcodegen + xcodebuild of apple/WalkingPad through scripts/apple-
 	$(APPLE_SLOT) $(XCB) -project apple/WalkingPad.xcodeproj -scheme WalkingPad -configuration Debug \
 	  -destination 'platform=macOS' -derivedDataPath apple/.dd CODE_SIGNING_ALLOWED=NO \
 	  $(if $(CI),$(SNAP_FLAGS)) build
+	@[ -d apple/.dd/Build/Products/Debug/$(APP_NAME).app/Contents/Resources/Metadata.appintents ] \
+	  || { echo "check-apple: the app holds no Metadata.appintents: Shortcuts and Siri would not see its actions" >&2; exit 1; }
 
 lint-swift: ## swift format lint + SwiftLint (pinned by scripts/tools.sh) over apple/
 	swift format lint --strict -r $(SWIFT_FILES)

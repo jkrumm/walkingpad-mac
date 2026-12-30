@@ -119,6 +119,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $(walkingpad 
 - **Menu bar:** speed, time and distance while the belt moves.
 - **Popover:** belt state, speed up and down, start or stop, this walk and today's totals. Links to History and Settings.
 - **Settings:** host URL and token (token in the Keychain), start speed (also saved on the pad), and the three global hotkeys: start or stop, faster, slower.
+- **Shortcuts, Spotlight and Siri:** four actions. Start Walk (speed optional, else the start speed) asks you to confirm the speed every time. Stop Walk stops at once, never asks and works on a locked Mac. Set Walking Speed changes a walking belt. Get Today's Walk returns distance, time and steps. Start and speed need an unlocked Mac, and a speed outside 0.5 to 6.0 km/h is refused.
 - **History:** totals for the week and the month, distance per day for 30 or 90 days, and the walks of each day.
 
 ![Popover while walking](docs/images/popover-active-light.png)

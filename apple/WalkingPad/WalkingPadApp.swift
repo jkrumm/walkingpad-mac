@@ -1,3 +1,4 @@
+import AppIntents
 import PadKit
 import SwiftUI
 
@@ -50,10 +51,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       loginItem: SMAppServiceLoginItem())
     history = HistoryStore(client: { [store] in store.client })
     super.init()
+    // Both before launch ends: an intent that starts the app runs against the saved host.
+    settings.connectSaved()
+    let actions = WalkActions(store: store)
+    AppDependencyManager.shared.add(dependency: actions)
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
-    settings.connectSaved()
     let store = store
     polling = Task { await store.run() }
     hotkeys = HotkeyListener(store: store)
