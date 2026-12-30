@@ -7,8 +7,8 @@ import Testing
   @Test(arguments: [
     ("status-standby", PadPhase.standby),
     ("status-stopped", .standby),
-    ("status-unknown", .standby),
-    ("status-no-frame", .standby),
+    ("status-unknown", .beltUnknown),
+    ("status-no-frame", .beltUnknown),
     ("status-current-session", .standby),
     ("status-starting", .starting),
     ("status-active", .active),
@@ -20,12 +20,12 @@ import Testing
     #expect(PadPhase(status: status) == phase)
   }
 
-  @Test func connectedWithoutAFrameYetIsStandby() throws {
+  @Test func connectedWithoutAFrameYetHasAnUnknownBelt() throws {
     let status = try Fixtures.decode(Status.self, "status-disconnected")
     let connected = Status(
       connected: true, beltState: nil, mode: nil, speedKmh: nil, observedAt: nil,
       currentSession: nil, today: status.today, device: status.device)
-    #expect(PadPhase(status: connected) == .standby)
+    #expect(PadPhase(status: connected) == .beltUnknown)
   }
 
   @Test func a401IsUnauthorized() {
@@ -62,7 +62,7 @@ import Testing
     let moving = [PadPhase.starting, .active, .stopping]
     let still: [PadPhase] = [
       .unconfigured, .connecting, .hostUnreachable("x"), .unauthorized, .padDisconnected,
-      .standby,
+      .standby, .beltUnknown,
     ]
     let movingCount = moving.filter { $0.isMoving }.count
     let stillCount = still.filter { $0.isMoving }.count

@@ -74,11 +74,18 @@ public struct MenuBarContent: Equatable, Sendable {
 
   /// While walking, the chosen values of speed, the walk's time, distance and steps; otherwise
   /// today's distance and steps, as far as they are chosen. No text when none is chosen, and a
-  /// distinct symbol and no text when there is no host or no pad.
+  /// distinct symbol and no text when there is no host or no pad. A failed start or stop the user
+  /// has not seen replaces all of it with a warning.
   public init(
     phase: PadPhase, status: Status?, speed: Double, values: MenuBarValues = .all,
-    locale: Locale = .current
+    failure: PadCommand? = nil, locale: Locale = .current
   ) {
+    if let failure {
+      self.init(
+        symbol: "exclamationmark.triangle.fill",
+        text: failure == .stop ? "Stop failed" : "Start failed")
+      return
+    }
     switch phase {
     case .unconfigured:
       self.init(symbol: "gearshape", text: nil)
@@ -96,6 +103,8 @@ public struct MenuBarContent: Equatable, Sendable {
         parts += Self.totals(session, values: values.subtracting(.speed), locale: locale)
       }
       self.init(symbol: "figure.walk", text: Self.join(parts))
+    case .beltUnknown:
+      self.init(symbol: "figure.stand", text: nil)
     case .standby:
       let today = status.map { WalkTotals(today: $0) } ?? .zero
       let parts = Self.totals(
@@ -132,7 +141,7 @@ public struct MenuBarContent: Equatable, Sendable {
   /// Every symbol the menu bar can show, for the test that each exists.
   public static let allSymbols = [
     "gearshape", "network.slash", "lock", "antenna.radiowaves.left.and.right.slash", "figure.walk",
-    "figure.stand",
+    "figure.stand", "exclamationmark.triangle.fill",
   ]
 }
 

@@ -15,6 +15,7 @@
         Choice(name: "walking-steps", scenario: "active", values: .steps),
         Choice(name: "walking-none", scenario: "active", values: []),
         Choice(name: "idle-all", scenario: "standby", values: .all),
+        Choice(name: "stop-failed", scenario: "stop-unconfirmed", values: .all),
       ]
       var failures = 0
       for choice in choices {

@@ -40,6 +40,9 @@ final class ScriptedHost: HTTPTransport, Sendable {
   /// Writes wait until `release()`.
   func holdWrites() { state.withLock { $0.holdWrites = true } }
 
+  /// Lets the oldest held write answer; later ones stay held.
+  func releaseFirstWrite() { state.withLock { $0.holds.removeFirst() }.resume() }
+
   func release() {
     let holds = state.withLock { state in
       state.holdWrites = false
@@ -213,7 +216,7 @@ final class RecordingSleeper: Sendable {
     let start = Task { await store.start() }
     await settle { host.heldWrites == 1 }
     #expect(store.command == .start)
-    #expect(!store.canStart && !store.canStop && !store.canChangeSpeed)
+    #expect(!store.canStart && store.canStop && !store.canChangeSpeed)
 
     host.answer(.fixture("status-active"))
     host.release()

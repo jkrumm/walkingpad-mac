@@ -1,9 +1,16 @@
 import Foundation
 import Observation
 
-/// A belt command the popover or a hotkey sent. One runs at a time.
+/// A belt command the popover or a hotkey sent. One runs at a time; only a stop replaces it.
 public enum PadCommand: Equatable, Sendable {
   case start, stop, speed
+}
+
+/// The belt as the last answer that knew its state showed it.
+public struct BeltReading: Equatable, Sendable {
+  public let phase: PadPhase
+  public let speedKmh: Double
+  public let seenAt: Date
 }
 
 /// The app's one source of truth about the host: polls `GET /status` (`PollingPolicy`), maps
@@ -20,8 +27,18 @@ public final class PadStore {
   public private(set) var status: Status?
   /// The command in flight. `/start` blocks about five seconds while the belt ramps.
   public private(set) var command: PadCommand?
-  /// Why the last command failed; cleared by the next one.
+  /// Why the last command failed; cleared by the next one. An unconfirmed stop is also cleared by
+  /// an answer that shows the belt stopping or standing.
   public private(set) var commandError: String?
+  /// The start or stop that failed while the popover was closed, for the menu bar item; cleared
+  /// when the popover opens or a command succeeds.
+  public private(set) var unseenFailure: PadCommand?
+  /// Kept while the pad or the host is gone or does not know the belt's state; nil for a new host.
+  public private(set) var lastReading: BeltReading?
+  /// The last answer with a pad behind it did not know the belt's state.
+  private var beltUnknown = false
+  /// The host could not confirm the last stop, so the belt may still move.
+  private var stopUnconfirmed = false
   /// The speed last asked for, shown until the belt reports it.
   public private(set) var speedTarget: Double?
   /// The speed `start()` asks for when it is given none.
@@ -42,6 +59,11 @@ public final class PadStore {
   @ObservationIgnored private var speedTargetSetAt: Date?
   /// Bumped by `configure`, so an answer from the replaced host is dropped.
   @ObservationIgnored private var generation = 0
+  /// The request of the command in flight, so that a stop can cancel it.
+  @ObservationIgnored private var pending: Task<Void, any Error>?
+  /// Bumped per command and by `configure`; only the newest command's return counts.
+  @ObservationIgnored private var commandSerial = 0
+  @ObservationIgnored private var isToggling = false
 
   /// How long a requested speed is shown when the belt does not report it.
   static let speedTargetHold: TimeInterval = 5
@@ -79,26 +101,33 @@ public final class PadStore {
 
   /// Asks `/status` once.
   public func refresh() async {
+    _ = await read()
+  }
+
+  /// The answer `/status` gave and the store now shows; nil when there is none.
+  private func read() async -> Result<Status, any Error>? {
     guard let client else {
       phase = .unconfigured
       status = nil
-      return
+      return nil
     }
     let asked = generation
     do {
       let answer = try await client.status()
-      guard asked == generation else { return }
+      guard asked == generation else { return nil }
       apply(answer)
+      return .success(answer)
     } catch {
-      guard asked == generation, !PadPhase.isCancellation(error) else { return }
+      guard asked == generation, !PadPhase.isCancellation(error) else { return nil }
       var next = PadPhase(error: error)
       if next == .unauthorized {
         // Only when the answer turns into a 401, not on every poll that repeats it.
-        if !phase.isRefusal, retryToken() { return }
+        if !phase.isRefusal, retryToken() { return .failure(error) }
         if let tokenReadError { next = .tokenUnreadable(tokenReadError) }
       }
       phase = next
       status = nil
+      return .failure(error)
     }
   }
 
@@ -107,8 +136,14 @@ public final class PadStore {
     self.client = client
     generation += 1
     status = nil
+    commandSerial += 1
+    pending = nil
     command = nil
     commandError = nil
+    unseenFailure = nil
+    lastReading = nil
+    beltUnknown = false
+    stopUnconfirmed = false
     speedTarget = nil
     phase = client == nil ? .unconfigured : .connecting
     wake()
@@ -119,6 +154,7 @@ public final class PadStore {
     guard open != isPopoverOpen else { return }
     isPopoverOpen = open
     guard open else { return }
+    unseenFailure = nil
     retryToken()
     wake()
   }
@@ -153,7 +189,22 @@ public final class PadStore {
 
   private func apply(_ answer: Status) {
     status = answer
-    phase = PadPhase(status: answer)
+    let read = PadPhase(status: answer)
+    switch read {
+    case .beltUnknown:
+      beltUnknown = true
+      phase = lastReading?.phase ?? .beltUnknown
+    case .padDisconnected:
+      phase = read
+    default:
+      beltUnknown = false
+      phase = read
+      lastReading = BeltReading(phase: read, speedKmh: answer.speedKmh ?? 0, seenAt: now())
+      if stopUnconfirmed, read == .stopping || read == .standby {
+        stopUnconfirmed = false
+        commandError = nil
+      }
+    }
     guard let target = speedTarget, command != .speed else { return }
     let reported = abs((answer.speedKmh ?? 0) - target) < 0.05
     let expired =
@@ -165,22 +216,49 @@ public final class PadStore {
 
   /// The speed to show: the one asked for until the belt reports it, else the belt's.
   public var displayedSpeed: Double {
-    speedTarget ?? status?.speedKmh ?? 0
+    if let speedTarget { return speedTarget }
+    if beltUnknown, phase.isMoving { return lastReading?.speedKmh ?? 0 }
+    return status?.speedKmh ?? 0
   }
 
-  public var canStart: Bool { command == nil && phase == .standby }
-  /// Not while a speed change is in flight: the host starts a stopped belt on `/speed`, so a
-  /// speed that lands after a stop would start it again.
-  public var canStop: Bool { command == nil && (phase == .starting || phase == .active) }
-  /// Speed changes queue behind each other, so a held hotkey ends at the last speed asked for.
-  public var canChangeSpeed: Bool { phase == .active && (command == nil || command == .speed) }
+  /// The belt was moving when the pad or the host dropped out.
+  public var lostWhileMoving: Bool {
+    !phase.hasPad && lastReading?.phase.isMoving == true
+  }
 
-  /// The hotkey: stop a moving belt, start a standing one.
+  public var canStart: Bool { !canStop && phase == .standby && !beltUnknown }
+  /// Whenever the belt may move: it starts or walks, a command is in flight, a stop was not
+  /// confirmed, or it was moving when the pad or the host dropped out.
+  public var canStop: Bool {
+    client != nil
+      && (command != nil || stopUnconfirmed || phase == .starting || phase == .active
+        || lostWhileMoving)
+  }
+  /// Speed changes queue behind each other, so a held hotkey ends at the last speed asked for.
+  public var canChangeSpeed: Bool {
+    phase == .active && !beltUnknown && (command == nil || command == .speed)
+  }
+
+  /// The hotkey: stop a belt that may move, without asking first; else start it only if a fresh
+  /// `/status` shows it standing, because the shown state can be seconds old.
   public func toggle() async {
-    if canStop {
-      await stop()
-    } else if canStart {
-      await start()
+    if canStop { return await stop() }
+    guard client != nil, !isToggling else { return }
+    isToggling = true
+    defer { isToggling = false }
+    let serial = commandSerial
+    let fresh = await read()
+    // A command sent while this one was reading outranks the press.
+    guard serial == commandSerial, let fresh else { return }
+    switch fresh {
+    case .success(let answer):
+      switch PadPhase(status: answer) {
+      case .starting, .active, .stopping: await sendStop()
+      case .standby: await start()
+      case let other: fail(.start, reason: other.title)
+      }
+    case .failure(let error):
+      fail(.start, reason: PadPhase.describe(error))
     }
   }
 
@@ -191,8 +269,15 @@ public final class PadStore {
     await perform(.start) { try await client.start(speedKmh: speed) }
   }
 
+  /// Cancels the command in flight and does not wait for it.
   public func stop() async {
-    guard canStop, let client else { return }
+    guard canStop else { return }
+    await sendStop()
+  }
+
+  private func sendStop() async {
+    guard let client else { return }
+    speedTarget = nil
     await perform(.stop) { try await client.stop() }
   }
 
@@ -209,26 +294,19 @@ public final class PadStore {
     speedTarget = SpeedRange.clamp(kmh)
     speedTargetSetAt = now()
     guard command == nil else { return }
-    command = .speed
-    commandError = nil
     let asked = generation
-    var sent: Double?
-    while asked == generation, let target = speedTarget, target != sent {
-      do {
+    await perform(.speed) { [self] in
+      var sent: Double?
+      while asked == generation, let target = speedTarget, target != sent {
         // A speed that queued behind the first goes out only to a belt that still walks: the
         // host starts a stopped belt on `/speed`, and the pad's remote may have stopped it.
         if sent != nil, PadPhase(status: try await client.status()) != .active { break }
+        try Task.checkCancellation()
         try await client.setSpeed(target)
+        try Task.checkCancellation()
         sent = target
-      } catch {
-        if !PadPhase.isCancellation(error) { commandError = PadPhase.describe(error) }
-        speedTarget = nil
-        break
       }
     }
-    guard asked == generation else { return }
-    command = nil
-    await refresh()
   }
 
   /// Saves the pad's own start speed (`/pref/start-speed`), used when the belt starts from the
@@ -238,19 +316,36 @@ public final class PadStore {
     try await client.setStartSpeed(SpeedRange.clamp(kmh))
   }
 
-  private func perform(_ kind: PadCommand, _ call: () async throws -> Void) async {
+  private func perform(_ kind: PadCommand, _ call: @escaping () async throws -> Void) async {
+    pending?.cancel()
+    commandSerial += 1
+    let serial = commandSerial
     command = kind
     commandError = nil
-    let asked = generation
-    do {
-      try await call()
-    } catch {
-      if asked == generation, !PadPhase.isCancellation(error) {
-        commandError = PadPhase.describe(error)
-      }
-    }
-    guard asked == generation else { return }
+    stopUnconfirmed = false
+    let request = Task { try await call() }
+    pending = request
+    let result = await request.result
+    guard serial == commandSerial else { return }
+    pending = nil
     command = nil
+    switch result {
+    case .success:
+      unseenFailure = nil
+    case .failure(let error) where PadPhase.isCancellation(error):
+      break
+    case .failure(PadError.http(status: 504, _)) where kind == .stop:
+      stopUnconfirmed = true
+      fail(kind, reason: "Stop not confirmed. Use the pad's remote.")
+    case .failure(let error):
+      if kind == .speed { speedTarget = nil }
+      fail(kind, reason: PadPhase.describe(error))
+    }
     await refresh()
+  }
+
+  private func fail(_ kind: PadCommand, reason: String) {
+    commandError = reason
+    if kind != .speed, !isPopoverOpen { unseenFailure = kind }
   }
 }

@@ -17,6 +17,14 @@ struct PopoverView: View {
           TotalsSection(title: "This walk", totals: WalkTotals(session))
         }
       } else {
+        if let reading = store.lastReading, store.lostWhileMoving {
+          LastKnownSpeed(reading: reading)
+        }
+        if store.canStop {
+          ControlPanel(store: store)
+        } else {
+          CommandError(store: store)
+        }
         PhaseNotice(store: store)
       }
       if let status = store.status {
@@ -142,20 +150,12 @@ private struct ControlPanel: View {
       primaryButton
         .controlSize(.extraLarge)
         .frame(maxWidth: .infinity)
-      if let error = store.commandError {
-        Label(error, systemImage: "exclamationmark.triangle.fill")
-          .font(.caption)
-          .foregroundStyle(.red)
-      }
+      CommandError(store: store)
     }
   }
 
   @ViewBuilder private var primaryButton: some View {
-    if store.command == .start {
-      progress("Starting — the belt ramps up")
-    } else if store.command == .stop || store.phase == .stopping {
-      progress("Stopping")
-    } else if store.phase == .starting || store.phase == .active {
+    if store.canStop {
       Button(role: .destructive) {
         Task { await store.stop() }
       } label: {
@@ -163,8 +163,9 @@ private struct ControlPanel: View {
       }
       .buttonStyle(.borderedProminent)
       .tint(.red)
-      .disabled(!store.canStop)
       .keyboardShortcut(.space, modifiers: [])
+    } else if store.phase == .stopping {
+      progress("Stopping")
     } else {
       Button {
         Task { await store.start() }
@@ -189,6 +190,36 @@ private struct ControlPanel: View {
     }
     .buttonStyle(.bordered)
     .disabled(true)
+  }
+}
+
+/// Why the last command failed.
+private struct CommandError: View {
+  let store: PadStore
+
+  var body: some View {
+    if let error = store.commandError {
+      Label(error, systemImage: "exclamationmark.triangle.fill")
+        .font(.caption)
+        .foregroundStyle(.red)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+}
+
+/// The speed the belt had when the pad or the host dropped out, and how old that is.
+private struct LastKnownSpeed: View {
+  let reading: BeltReading
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text("Last known: \(PadFormat.speed(reading.speedKmh)) km/h")
+        .font(.title2.weight(.semibold))
+        .monospacedDigit()
+      Text("\(Text(reading.seenAt, style: .relative)) ago")
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
   }
 }
 

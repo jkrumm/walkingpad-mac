@@ -1,6 +1,7 @@
 #if SNAPSHOT_HARNESS
   import Foundation
   import PadKit
+  import Synchronization
 
   /// A host in memory: `/status` answers the scenario's JSON or fails as it says, writes answer
   /// `{"ok":true}` or never (to draw a command in flight). Nothing leaves the process.
@@ -16,16 +17,24 @@
     /// Other GET routes, by path or by path and query ("/summary?period=week"); `/status` falls
     /// back to `status`.
     var routes: [String: Answer] = [:]
+    /// What `/status` answers after its first read.
+    var then: Answer?
+    /// Writes answer the host's 504 for a stop it could not confirm.
+    var refusesStop = false
+    private let reads = Reads()
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
       guard let url = request.url else { throw URLError(.badURL) }
       if request.httpMethod != "GET" {
         if holdWrites { try await Task.sleep(for: .seconds(3600)) }
+        if refusesStop { return try reply(url, 504, #"{"error":"stop not confirmed"}"#) }
         return try reply(url, 200, #"{"ok":true}"#)
       }
       let path = url.path(percentEncoded: false)
       let routed = routes[path + (url.query().map { "?" + $0 } ?? "")] ?? routes[path]
-      switch routed ?? status {
+      var current = status
+      if path == "/status", let then, reads.next() > 1 { current = then }
+      switch routed ?? current {
       case .json(let body): return try reply(url, 200, body)
       case .http(let code, let body): return try reply(url, code, body)
       case .unreachable: throw URLError(.cannotConnectToHost)
@@ -41,6 +50,18 @@
     }
   }
 
+  /// Counts the `/status` reads of one host.
+  private final class Reads: Sendable {
+    private let count = Mutex(0)
+
+    func next() -> Int {
+      count.withLock {
+        $0 += 1
+        return $0
+      }
+    }
+  }
+
   /// `/status` bodies in the host's wire shape (contracts/fixtures), with realistic numbers.
   enum SnapshotStatus {
     static let device =
@@ -50,6 +71,11 @@
 
     static let disconnected = """
       {"connected":false,"current_session":null,"today":\(today),"device":\(noDevice)}
+      """
+
+    static let beltUnknown = """
+      {"connected":true,"belt_state":"unknown","current_session":null,"today":\(today),\
+      "device":\(device)}
       """
 
     static let standby = """

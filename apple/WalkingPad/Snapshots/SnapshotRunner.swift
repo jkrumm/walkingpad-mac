@@ -30,16 +30,17 @@
     }
   }
 
-  @MainActor
-  struct SnapshotRunner {
-    let output: URL
-
+  extension SnapshotRunner {
     /// One popover state: what the stub host answers, and whether a Start is in flight.
     struct Scenario {
       let name: String
       let answer: SnapshotHost.Answer?
       var startInFlight = false
       var tokenUnreadable = false
+      /// What the host answers from the second poll on.
+      var then: SnapshotHost.Answer?
+      /// Sends a Stop that the host does not confirm.
+      var stopUnconfirmed = false
     }
 
     static let base = URL(string: "http://127.0.0.1:7706")
@@ -53,6 +54,7 @@
         name: "token-unreadable", answer: .http(401, #"{"error":"missing or bad bearer token"}"#),
         tokenUnreadable: true),
       Scenario(name: "disconnected", answer: .json(SnapshotStatus.disconnected)),
+      Scenario(name: "belt-unknown", answer: .json(SnapshotStatus.beltUnknown)),
       Scenario(name: "standby", answer: .json(SnapshotStatus.standby)),
       Scenario(name: "start-pending", answer: .json(SnapshotStatus.standby), startInFlight: true),
       Scenario(
@@ -66,7 +68,22 @@
         name: "stopping",
         answer: .json(
           SnapshotStatus.walking("stopping", speed: 1.5, durationS: 1802, distanceM: 2150))),
+      Scenario(
+        name: "lost-walking",
+        answer: .json(
+          SnapshotStatus.walking("active", speed: 4.5, durationS: 1564, distanceM: 1890)),
+        then: .unreachable),
+      Scenario(
+        name: "stop-unconfirmed",
+        answer: .json(
+          SnapshotStatus.walking("active", speed: 4.5, durationS: 1564, distanceM: 1890)),
+        stopUnconfirmed: true),
     ]
+  }
+
+  @MainActor
+  struct SnapshotRunner {
+    let output: URL
 
     func run() async -> Int {
       do {
@@ -98,13 +115,17 @@
       guard let answer = scenario.answer, let base = Self.base else {
         return PadStore(client: nil)
       }
-      let host = SnapshotHost(status: answer, holdWrites: scenario.startInFlight)
+      let host = SnapshotHost(
+        status: answer, holdWrites: scenario.startInFlight, then: scenario.then,
+        refusesStop: scenario.stopUnconfirmed)
       let store = PadStore(client: PadClient(baseURL: base, transport: host), startSpeed: 3.0)
       if scenario.tokenUnreadable {
         let access = HostAccess(store: store, tokens: RefusingTokens(), transport: host)
         access.connect(to: base)
       }
       await store.refresh()
+      if scenario.then != nil { await store.refresh() }
+      if scenario.stopUnconfirmed { await store.stop() }
       if scenario.startInFlight {
         Task { await store.start() }
         await Task.yield()

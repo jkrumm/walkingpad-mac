@@ -15,8 +15,10 @@ public enum PadPhase: Equatable, Sendable {
   case tokenUnreadable(String)
   /// The host answered but holds no BLE link to the pad.
   case padDisconnected
-  /// The pad is connected and the belt does not move. The host's `stopped`, `standby`, a belt
-  /// state it has not decoded yet and a byte it does not know all read as this.
+  /// The pad is connected, but the host has no belt state it knows: none decoded yet, or a byte
+  /// it does not know. The store keeps the last known phase and shows this only without one.
+  case beltUnknown
+  /// The pad is connected and the belt does not move: the host's `stopped` or `standby`.
   case standby
   /// The 3-2-1 ramp.
   case starting
@@ -32,7 +34,8 @@ public enum PadPhase: Equatable, Sendable {
     case .starting: self = .starting
     case .active: self = .active
     case .stopping: self = .stopping
-    case .stopped, .standby, .unknown, nil: self = .standby
+    case .stopped, .standby: self = .standby
+    case .unknown, nil: self = .beltUnknown
     }
   }
 
@@ -77,6 +80,7 @@ public enum PadPhase: Equatable, Sendable {
     case .unauthorized: "Token refused"
     case .tokenUnreadable: "Not set up"
     case .padDisconnected: "Pad not connected"
+    case .beltUnknown: "Waiting for the pad"
     case .standby: "Ready"
     case .starting: "Starting…"
     case .active: "Walking"
@@ -93,6 +97,7 @@ public enum PadPhase: Equatable, Sendable {
     case .unauthorized: "The host refused the token. Check it in Settings."
     case .tokenUnreadable(let message): message
     case .padDisconnected: "The host is up but has no Bluetooth link to the pad. Switch the pad on."
+    case .beltUnknown: "The pad has not reported the belt's state yet."
     case .standby, .starting, .active, .stopping: nil
     }
   }

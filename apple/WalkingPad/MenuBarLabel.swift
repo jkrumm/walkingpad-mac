@@ -19,7 +19,8 @@ struct MenuBarTitle: View {
 
   var body: some View {
     let content = MenuBarContent(
-      phase: store.phase, status: store.status, speed: store.displayedSpeed, values: values)
+      phase: store.phase, status: store.status, speed: store.displayedSpeed, values: values,
+      failure: store.unseenFailure)
     Image(systemName: content.symbol)
     if let text = content.text {
       Text(text).monospacedDigit()
