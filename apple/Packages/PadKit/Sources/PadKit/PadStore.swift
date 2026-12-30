@@ -213,6 +213,16 @@ public final class PadStore {
     return status?.speedKmh ?? 0
   }
 
+  /// What the popover says while the host cannot write the walk; nil while it can. An idle host
+  /// writes nothing, so once the belt stands the failure is the last walk's.
+  public var recordingWarning: String? {
+    guard let reason = status?.recordingError else { return nil }
+    let lead =
+      phase.isMoving || lostWhileMoving
+      ? "This walk is not being recorded" : "The last walk was not fully recorded"
+    return "\(lead): \(reason)."
+  }
+
   /// The belt was moving when the pad or the host dropped out, or its state became unknown.
   public var lostWhileMoving: Bool {
     !phase.hasPad && lastReading?.phase.isMoving == true

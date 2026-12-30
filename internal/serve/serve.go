@@ -121,8 +121,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, version strin
 			ctrl.onFrame(s.State)
 			// Background ctx: this runs on the BLE notification thread and
 			// must always reach the manager; the ingest path is cheap.
-			ingest := func() error { return mgr.Ingest(context.Background(), s, now) }
-			if err := statusProv.record(mgr, ingest); err != nil {
+			if err := statusProv.ingest(context.Background(), mgr, s, now); err != nil {
 				log.Error("session.ingest", "err", err)
 			}
 		},
@@ -224,7 +223,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, version strin
 	for _, s := range apiServers {
 		spawn(s.name, func() error { return s.srv.ListenAndServe(runCtx) })
 	}
-	spawn("tick", func() error { return runTickLoop(runCtx, mgr, statusProv, log) })
+	spawn("tick", func() error { return runTickLoop(runCtx, tickInterval, mgr, statusProv, log) })
 	if minDur := time.Duration(cfg.Session.MinDurationSeconds) * time.Second; minDur > 0 {
 		spawn("drop", func() error {
 			return runDropLoop(runCtx, st, minDur, resurrectWindow, log)
@@ -250,8 +249,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, version strin
 // runTickLoop calls Manager.Tick at a fixed cadence so the idle-gap close
 // fires even when no frames arrive (e.g. the user shut the pad off, BLE went
 // silent). Always returns nil — tick errors are logged at the call site.
-func runTickLoop(ctx context.Context, mgr *session.Manager, status *statusProvider, log *slog.Logger) error {
-	t := time.NewTicker(tickInterval)
+func runTickLoop(ctx context.Context, every time.Duration, mgr *session.Manager, status *statusProvider, log *slog.Logger) error {
+	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
 		select {

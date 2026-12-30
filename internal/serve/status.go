@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"sync"
@@ -102,6 +103,11 @@ func (s *statusProvider) record(mgr *session.Manager, call func() error) error {
 		s.recording = ""
 	}
 	return err
+}
+
+// ingest is the per-frame write of the BLE callback.
+func (s *statusProvider) ingest(ctx context.Context, mgr *session.Manager, frame ble.Status, now time.Time) error {
+	return s.record(mgr, func() error { return mgr.Ingest(ctx, frame, now) })
 }
 
 // recordingReason is what /status says about a failed write, without Go error

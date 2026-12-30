@@ -215,12 +215,8 @@ private struct RecordingWarning: View {
   let store: PadStore
 
   var body: some View {
-    if let reason = store.status?.recordingError {
-      // Nothing is written while the belt stands, so the failure is then the last walk's.
-      let lead =
-        store.phase.isMoving || store.lostWhileMoving
-        ? "This walk is not being recorded" : "The last walk was not fully recorded"
-      Label("\(lead): \(reason).", systemImage: "exclamationmark.triangle.fill")
+    if let warning = store.recordingWarning {
+      Label(warning, systemImage: "exclamationmark.triangle.fill")
         .font(.callout)
         .foregroundStyle(.orange)
         .fixedSize(horizontal: false, vertical: true)

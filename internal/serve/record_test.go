@@ -20,15 +20,13 @@ func TestRecordingErrorStaysUntilAGoodWrite(t *testing.T) {
 		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	mgr := session.NewManager(session.Config{GapMinutes: 1, ResumeWithinSeconds: 60, WeightKg: 80},
-		st, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	mgr := session.NewManager(session.Config{GapMinutes: 1, ResumeWithinSeconds: 60, WeightKg: 80}, st, log)
 	status := newStatusProvider("test pad")
 
 	base := time.Date(2026, 5, 17, 13, 0, 0, 0, time.UTC)
 	ingest := func(state ble.BeltState, at time.Duration) error {
-		return status.record(mgr, func() error {
-			return mgr.Ingest(ctx, ble.Status{State: state}, base.Add(at))
-		})
+		return status.ingest(ctx, mgr, ble.Status{State: state}, base.Add(at))
 	}
 	refuseWrites := func(on string) {
 		t.Helper()
@@ -61,17 +59,29 @@ func TestRecordingErrorStaysUntilAGoodWrite(t *testing.T) {
 	}
 	expect("")
 
+	// The walk's last running frame lies far in the past, so the daemon's own
+	// tick loop closes it on its first tick.
 	refuseWrites("ON")
-	tick := func() error { return mgr.Tick(ctx, base.Add(5*time.Minute)) }
-	if err := status.record(mgr, tick); err == nil {
-		t.Fatal("close succeeded on a store that refuses writes")
+	loopCtx, stopLoop := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- runTickLoop(loopCtx, time.Millisecond, mgr, status, log) }()
+	t.Cleanup(func() {
+		stopLoop()
+		if err := <-done; err != nil {
+			t.Errorf("tick loop: %v", err)
+		}
+	})
+	eventually := func(want string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for status.RecordingError() != want && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		expect(want)
 	}
-	expect(refused)
+	eventually(refused)
 	refuseWrites("OFF")
-	if err := status.record(mgr, tick); err != nil {
-		t.Fatalf("close: %v", err)
-	}
-	expect("")
+	eventually("")
 }
 
 func TestRecordingReasonNamesAFullDisk(t *testing.T) {

@@ -146,6 +146,21 @@ import Testing
     #expect(host.writes == ["/stop"])
   }
 
+  @Test func theRecordingWarningSpeaksOfTheLastWalkOnceTheBeltStands() async throws {
+    let store = try store()
+    host.answer(.fixture("status-not-recording"))
+    await store.refresh()
+    #expect(store.recordingWarning == "This walk is not being recorded: the disk is full.")
+
+    let standing = try #require(
+      String(data: Fixtures.data("status-not-recording"), encoding: .utf8)
+    )
+    .replacingOccurrences(of: #""belt_state": "active""#, with: #""belt_state": "stopped""#)
+    host.answer(.failure(status: 200, body: standing))
+    await store.refresh()
+    #expect(store.recordingWarning == "The last walk was not fully recorded: the disk is full.")
+  }
+
   @Test(arguments: ["status-unknown", "status-no-frame"])
   func anUnknownBeltStateIsItsOwnPhaseWithStopWhileItMayMove(fixture: String) async throws {
     let store = try store()
