@@ -15,12 +15,47 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Whether this push or pull request needs the Mac job (basalt-changed.json: prose is not read by any test). A job-level
+  # `if`, not `paths-ignore`: the run must end with a conclusion. When this job fails, the Mac job runs.
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # basalt-changed reads earlier runs and their jobs
+    outputs:
+      check: ${{ steps.select.outputs.check }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the proven commit has to be there to diff against
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+
+      - name: Select jobs
+        id: select
+        shell: bash # pipefail: a failed select fails the job, and the Mac job runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bunx --package basalt-config@2.2.0 basalt-changed select --workflow ci.yml | tee -a "$GITHUB_OUTPUT"
+
   check:
+    needs: select
+    if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.check != 'false') }}
     # Public repo: hosted macOS minutes are free. Runner and Xcode as in ntfy-mac's ci.yml.
     runs-on: macos-26 # pinned image; macos-latest drifts
     timeout-minutes: 30
+    env:
+      APPLE_JOBS: "0" # the runner is this job's alone: no -jobs cap from basalt-apple-slot
     steps:
       - uses: actions/checkout@v7
+
+      # The Makefile runs basalt-apple-slot through bunx.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
 
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode_26.6.app

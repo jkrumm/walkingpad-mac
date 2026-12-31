@@ -1,0 +1,7 @@
+{
+  "parts": {
+    "check": {
+      "ignore": ["docs/", ".changes/", "*.md"]
+    }
+  }
+}

@@ -19,7 +19,8 @@ DATA_DIR      := $(HOME)/Library/Application Support/$(APP_NAME)
 SWIFT_FILES   := apple/WalkingPad apple/Packages/PadKit/Sources apple/Packages/PadKit/Tests apple/Packages/PadKit/Package.swift
 PADKIT        := apple/Packages/PadKit
 TOOLS         := scripts/tools.sh
-APPLE_SLOT    := scripts/apple-slot.sh
+# Every xcodebuild and the signing run in the mini's one Apple slot; bare where there is no factory.
+APPLE_SLOT    := bunx --package basalt-config@2.2.0 basalt-apple-slot --name walkingpad-mac-apple
 # Build jobs cap for every xcodebuild here: the uncapped build starts one swift-frontend per core (12), which peaked the
 # walkingpad-mac-apple slot step at ~2.9 GiB. Two jobs at low priority, as iris does; CI (CI set) has a runner of its own.
 # swift test is capped at the same job count: uncapped, a cold build peaked the fast step at ~3.1 GiB (~0.9 GiB at two).
@@ -75,7 +76,7 @@ check-fast: ## the lead's tier, no xcodebuild: gofmt, vet, golangci-lint, go tes
 	$(MAKE) --no-print-directory lint-swift
 	$(MAKE) --no-print-directory test-swift
 
-check-apple: ## xcodegen + xcodebuild of apple/WalkingPad through scripts/apple-slot.sh (one Xcode job on the mini)
+check-apple: ## xcodegen + xcodebuild of apple/WalkingPad in the Apple slot (one Xcode job on the mini)
 	cd apple && "$$(../$(TOOLS) xcodegen)" generate --quiet
 	$(APPLE_SLOT) $(XCB) -project apple/WalkingPad.xcodeproj -scheme WalkingPad -configuration Debug \
 	  -destination 'platform=macOS' -derivedDataPath apple/.dd CODE_SIGNING_ALLOWED=NO \
