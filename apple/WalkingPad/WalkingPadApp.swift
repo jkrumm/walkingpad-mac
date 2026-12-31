@@ -59,7 +59,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     let store = store
+    let workspace = NSWorkspace.shared.notificationCenter
+    workspace.addObserver(
+      self, selector: #selector(screensDidSleep),
+      name: NSWorkspace.screensDidSleepNotification, object: nil)
+    workspace.addObserver(
+      self, selector: #selector(screensDidWake),
+      name: NSWorkspace.screensDidWakeNotification, object: nil)
+    // The app starts at login, which can happen behind a dark display: no notice is due then.
+    store.setDisplayDark(CGDisplayIsAsleep(CGMainDisplayID()) != 0)
     polling = Task { await store.run() }
     hotkeys = HotkeyListener(store: store)
+  }
+
+  @objc private func screensDidSleep() {
+    store.setDisplayDark(true)
+  }
+
+  @objc private func screensDidWake() {
+    store.setDisplayDark(false)
   }
 }

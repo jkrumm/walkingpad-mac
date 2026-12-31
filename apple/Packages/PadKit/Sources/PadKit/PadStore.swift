@@ -1,18 +1,6 @@
 import Foundation
 import Observation
 
-/// A belt command the popover or a hotkey sent. One runs at a time; only a stop replaces it.
-public enum PadCommand: Equatable, Sendable {
-  case start, stop, speed
-}
-
-/// The belt as the last answer that knew its state showed it.
-public struct BeltReading: Equatable, Sendable {
-  public let phase: PadPhase
-  public let speedKmh: Double
-  public let seenAt: Date
-}
-
 /// The app's one source of truth about the host: polls `GET /status` (`PollingPolicy`), maps
 /// every answer to a `PadPhase` and sends the belt commands. The views and the hotkeys only read
 /// it and call its methods.
@@ -23,7 +11,8 @@ public final class PadStore {
   public typealias Sleeper = @Sendable (Duration) async throws -> Void
 
   public private(set) var phase: PadPhase
-  /// The last `/status` answer; nil while the host does not answer.
+  /// The last `/status` answer that differs in more than `observedAt`; nil while the host does not
+  /// answer.
   public private(set) var status: Status?
   /// The command in flight. `/start` blocks about five seconds while the belt ramps.
   public private(set) var command: PadCommand?
@@ -35,13 +24,20 @@ public final class PadStore {
   public private(set) var unseenFailure: PadCommand?
   /// Kept while the pad or the host is gone or the belt's state is unknown; nil for a new host.
   public private(set) var lastReading: BeltReading?
+  /// When `lastReading` was last confirmed. Not observed, like `answeredAt`: a time that moves with
+  /// every answer would redraw its readers every second.
+  @ObservationIgnored public private(set) var lastSeenAt: Date?
+  /// When the host last answered `/status`.
+  @ObservationIgnored private var answeredAt: Date?
   /// The host could not confirm the last stop, so the belt may still move.
-  private var stopUnconfirmed = false
+  private(set) var stopUnconfirmed = false
   /// The speed last asked for, shown until the belt reports it.
   public private(set) var speedTarget: Double?
   /// The speed `start()` asks for when it is given none.
   public var startSpeed: Double
   public private(set) var isPopoverOpen = false
+  /// Nothing is polled while the display is dark.
+  public private(set) var displayIsDark = false
 
   /// The host the store polls; nil while none is set. The History window reads through it too.
   public private(set) var client: PadClient?
@@ -61,10 +57,14 @@ public final class PadStore {
   @ObservationIgnored private var pending: Task<Void, any Error>?
   /// Bumped per command and by `configure`; only the newest command's return counts.
   @ObservationIgnored private var commandSerial = 0
+  /// The `commandSerial` of the newest start or stop.
+  @ObservationIgnored private var startStopSerial = 0
   @ObservationIgnored private var isToggling = false
 
   /// How long a requested speed is shown when the belt does not report it.
   static let speedTargetHold: TimeInterval = 5
+  /// How old an answer may be for a start or a speed change to act on it.
+  static let staleAfter: TimeInterval = 15
 
   public init(
     client: PadClient?, startSpeed: Double = SpeedRange.defaultStartSpeed,
@@ -83,15 +83,17 @@ public final class PadStore {
   /// The wait before the next poll; nil while there is no host.
   public var pollInterval: Duration? {
     PollingPolicy.interval(
-      phase: phase, sessionOpen: status?.currentSession != nil, popoverOpen: isPopoverOpen)
+      phase: phase, sessionOpen: status?.currentSession != nil, popoverOpen: isPopoverOpen,
+      displayIsDark: displayIsDark)
   }
 
   /// Polls until the calling task is cancelled. A change that wants an earlier answer (a new host,
-  /// the popover opening) cuts the current wait short.
+  /// the popover opening, the display lighting up) cuts the current wait short. While the display
+  /// is dark it asks nothing.
   public func run() async {
     while !Task.isCancelled {
       wakeRequested = false
-      await refresh()
+      if !displayIsDark { await refresh() }
       if wakeRequested { continue }
       await pause(pollInterval ?? .seconds(3600))
     }
@@ -105,8 +107,8 @@ public final class PadStore {
   /// The answer `/status` gave and the store now shows; nil when there is none.
   private func read() async -> Result<Status, any Error>? {
     guard let client else {
-      phase = .unconfigured
-      status = nil
+      show(.unconfigured)
+      show(nil)
       return nil
     }
     let asked = generation
@@ -123,8 +125,8 @@ public final class PadStore {
         if !phase.isRefusal, retryToken() { return .failure(error) }
         if let tokenReadError { next = .tokenUnreadable(tokenReadError) }
       }
-      phase = next
-      status = nil
+      show(next)
+      show(nil)
       return .failure(error)
     }
   }
@@ -140,14 +142,25 @@ public final class PadStore {
     commandError = nil
     unseenFailure = nil
     lastReading = nil
+    lastSeenAt = nil
+    answeredAt = nil
     stopUnconfirmed = false
     speedTarget = nil
     phase = client == nil ? .unconfigured : .connecting
     wake()
   }
 
+  /// The display went dark or lit up again; lighting up asks at once.
+  public func setDisplayDark(_ dark: Bool) {
+    guard dark != displayIsDark else { return }
+    displayIsDark = dark
+    if !dark { wake() }
+  }
+
   /// The popover shows or hides; while it shows, the store polls every second.
   public func setPopoverOpen(_ open: Bool) {
+    // A popover on screen proves a lit display, so a missed notice cannot leave the app deaf.
+    if open { setDisplayDark(false) }
     guard open != isPopoverOpen else { return }
     isPopoverOpen = open
     guard open else { return }
@@ -184,15 +197,29 @@ public final class PadStore {
     }
   }
 
+  /// Observation reports a write, not a change, so an unchanged value is not written.
+  private func show(_ next: PadPhase) {
+    if phase != next { phase = next }
+  }
+
+  private func show(_ next: Status?) {
+    var shown = status
+    shown?.observedAt = next?.observedAt
+    if shown != next { status = next }
+  }
+
   private func apply(_ answer: Status) {
-    status = answer
+    answeredAt = now()
+    show(answer)
     let read = PadPhase(status: answer)
+    show(read)
     switch read {
     case .beltUnknown, .padDisconnected:
-      phase = read
+      break
     default:
-      phase = read
-      lastReading = BeltReading(phase: read, speedKmh: answer.speedKmh ?? 0, seenAt: now())
+      let reading = BeltReading(phase: read, speedKmh: answer.speedKmh ?? 0)
+      if lastReading != reading { lastReading = reading }
+      lastSeenAt = answeredAt
       if stopUnconfirmed, read == .stopping || read == .standby {
         stopUnconfirmed = false
         commandError = nil
@@ -210,40 +237,6 @@ public final class PadStore {
 // MARK: - Commands
 
 extension PadStore {
-
-  /// The speed to show: the one asked for until the belt reports it, else the belt's.
-  public var displayedSpeed: Double {
-    if let speedTarget { return speedTarget }
-    return status?.speedKmh ?? 0
-  }
-
-  /// What the popover says while the host cannot write the walk; nil while it can. An idle host
-  /// writes nothing, so once the belt stands the failure is the last walk's.
-  public var recordingWarning: String? {
-    guard let reason = status?.recordingError else { return nil }
-    let lead =
-      phase.isMoving || lostWhileMoving
-      ? "This walk is not being recorded" : "The last walk was not fully recorded"
-    return "\(lead): \(reason)."
-  }
-
-  /// The belt was moving when the pad or the host dropped out, or its state became unknown.
-  public var lostWhileMoving: Bool {
-    !phase.hasPad && lastReading?.phase.isMoving == true
-  }
-
-  public var canStart: Bool { !canStop && phase == .standby }
-  /// Whenever the belt may move: it starts or walks, a command is in flight, a stop was not
-  /// confirmed, or it was moving when the pad or the host dropped out.
-  public var canStop: Bool {
-    client != nil
-      && (command != nil || stopUnconfirmed || phase == .starting || phase == .active
-        || lostWhileMoving)
-  }
-  /// Speed changes queue behind each other, so a held hotkey ends at the last speed asked for.
-  public var canChangeSpeed: Bool {
-    phase == .active && (command == nil || command == .speed)
-  }
 
   /// The hotkey: stop a belt that may move, without asking first; else start it only if a fresh
   /// `/status` shows it standing, because the shown state can be seconds old.
@@ -279,8 +272,22 @@ extension PadStore {
     return (result, serial != commandSerial)
   }
 
+  /// Before a start or a speed change: an answer older than `staleAfter` is read again, so the
+  /// command acts on the belt as it is now. False: send nothing, because the read failed or a start
+  /// or stop was sent meanwhile. A speed sent meanwhile does not count: a held key's presses add up.
+  private func catchUp() async -> Bool {
+    let age = answeredAt.map { now().timeIntervalSince($0) }
+    if let age, age <= Self.staleAfter { return true }
+    guard client != nil else { return true }
+    let serial = commandSerial
+    let (result, _) = await freshRead()
+    guard case .success? = result else { return false }
+    return startStopSerial <= serial
+  }
+
   /// Starts the belt at `speedKmh`, or at `startSpeed`.
   public func start(speedKmh: Double? = nil) async {
+    guard await catchUp() else { return }
     await sendStart(speedKmh ?? startSpeed)
   }
 
@@ -310,12 +317,13 @@ extension PadStore {
   /// One or more 0.5 km/h steps up (positive) or down from the shown speed. Only while walking:
   /// `/speed` on a standing belt would start it.
   public func changeSpeed(by steps: Int) async {
-    guard canChangeSpeed else { return }
+    guard await catchUp(), canChangeSpeed else { return }
     await setSpeed(SpeedRange.stepped(from: displayedSpeed, by: steps))
   }
 
   /// A speed for the walking belt. While one is being sent, the newest one asked for follows it.
   public func setSpeed(_ kmh: Double) async {
+    guard await catchUp() else { return }
     await sendSpeed(kmh)
   }
 
@@ -355,6 +363,7 @@ extension PadStore {
     pending?.cancel()
     commandSerial += 1
     let serial = commandSerial
+    if kind != .speed { startStopSerial = serial }
     command = kind
     commandError = nil
     stopUnconfirmed = false

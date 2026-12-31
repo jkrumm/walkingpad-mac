@@ -18,8 +18,11 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
 - History (`HistoryStore` in PadKit, `HistoryView`) only issues GETs. A day is the host's local calendar day and a
   walk counts on the day it started (`GET /summary/days`, `docs/protocol.md` section 8).
 - `PadStore` (PadKit) is the one source of truth: it polls `GET /status` (`PollingPolicy`: 1 s while the
-  belt moves or its state is unknown, a session is open or the popover shows, 10 s otherwise, never without a host), maps every
-  answer to one `PadPhase` and sends the commands. Views and hotkeys only read it and call it; behaviour
+  belt moves or its state is unknown, a session is open or the popover shows, 10 s otherwise, never without a host or while
+  the display is dark: one request when it lights up, and an opening popover clears the flag), maps every
+  answer to one `PadPhase` and sends the commands. `status` and `phase` are written only when they differ apart from
+  `observedAt`, so a time that moves with every answer goes in an unobserved property. A start or speed change whose last
+  answer is older than 15 s reads `/status` first and sends nothing when that fails; Stop never waits for a read. Views and hotkeys only read it and call it; behaviour
   goes into PadKit with a test, the app target has none. Speed changes only while `active`, and a queued
   speed goes out only after a fresh `/status` still reads active: the host answers `/speed` on a stopped
   belt with 409. `canStop` is true whenever the belt may

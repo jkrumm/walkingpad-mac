@@ -9,6 +9,7 @@ import Testing
 final class ScriptedHost: HTTPTransport, Sendable {
   enum Answer: Sendable {
     case fixture(String)
+    case body(String)
     case failure(status: Int, body: String)
     case transport(URLError.Code)
   }
@@ -42,6 +43,9 @@ final class ScriptedHost: HTTPTransport, Sendable {
 
   /// Lets the oldest held write answer; later ones stay held.
   func releaseFirstWrite() { state.withLock { $0.holds.removeFirst() }.resume() }
+
+  /// Lets the oldest held `/status` answer; later ones stay held.
+  func releaseFirstStatus() { state.withLock { $0.statusHolds.removeFirst() }.resume() }
 
   func release() {
     let holds = state.withLock { state in
@@ -86,6 +90,8 @@ final class ScriptedHost: HTTPTransport, Sendable {
     switch answer {
     case .fixture(let name):
       return (try Fixtures.data(name), try Self.response(url, 200))
+    case .body(let body):
+      return (Data(body.utf8), try Self.response(url, 200))
     case .failure(let status, let body):
       return (Data(body.utf8), try Self.response(url, status))
     case .transport(let code):

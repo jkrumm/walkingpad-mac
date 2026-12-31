@@ -147,7 +147,8 @@ public struct Status: Codable, Equatable, Sendable {
   public let beltState: BeltState?
   public let mode: BeltMode?
   public let speedKmh: Double?
-  public let observedAt: Date?
+  /// Moves with every answer; `PadStore` leaves it out when it compares two.
+  public var observedAt: Date?
   public let currentSession: CurrentSession?
   public let today: DayTotals
   public let device: Device

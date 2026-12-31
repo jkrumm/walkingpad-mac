@@ -18,8 +18,8 @@ struct PopoverView: View {
           TotalsSection(title: "This walk", totals: WalkTotals(session))
         }
       } else {
-        if let reading = store.lastReading, store.lostWhileMoving {
-          LastKnownSpeed(reading: reading)
+        if let reading = store.lastReading, let seenAt = store.lastSeenAt, store.lostWhileMoving {
+          LastKnownSpeed(reading: reading, seenAt: seenAt)
         }
         if store.canStop {
           ControlPanel(store: store)
@@ -227,13 +227,14 @@ private struct RecordingWarning: View {
 /// The speed the belt had when the pad or the host dropped out, and how old that is.
 private struct LastKnownSpeed: View {
   let reading: BeltReading
+  let seenAt: Date
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       Text("Last known: \(PadFormat.speed(reading.speedKmh)) km/h")
         .font(.title2.weight(.semibold))
         .monospacedDigit()
-      Text("\(Text(reading.seenAt, style: .relative)) ago")
+      Text("\(Text(seenAt, style: .relative)) ago")
         .font(.caption)
         .foregroundStyle(.secondary)
     }
