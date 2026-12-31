@@ -67,6 +67,10 @@ type Config struct {
 	// Location decides which calendar day a session belongs to in
 	// /summary/days. Nil means the host's local time zone.
 	Location *time.Location
+	// AppFeedDir holds the menu bar app's update feed (appcast.xml and the
+	// zips, written by scripts/publish-app.sh), served under /app/. Empty
+	// serves none.
+	AppFeedDir string
 }
 
 // Deps bundles the runtime collaborators the handlers need.
@@ -145,6 +149,9 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /summary", s.auth(s.handleSummary))
 	mux.Handle("GET /summary/days", s.auth(s.handleSummaryDays))
 	mux.Handle("POST /sync/argo", s.auth(s.handleSyncArgo))
+	if s.cfg.AppFeedDir != "" {
+		mux.Handle("GET /app/{file}", s.auth(s.handleAppFeed))
+	}
 
 	var h http.Handler = mux
 	if !s.cfg.RequireToken {
@@ -221,7 +228,8 @@ func logRequest(log *slog.Logger, next http.Handler) http.Handler {
 		rw := &statusRecorder{ResponseWriter: w, status: 200}
 		next.ServeHTTP(rw, r)
 		lvl := slog.LevelInfo
-		if r.Method == http.MethodGet && rw.status < 400 {
+		// An update check is rare and is the only trace of the app taking a build.
+		if r.Method == http.MethodGet && rw.status < 400 && !strings.HasPrefix(r.URL.Path, "/app/") {
 			lvl = slog.LevelDebug
 		}
 		log.Log(r.Context(), lvl, "http",

@@ -324,7 +324,18 @@ func newAPIServers(cfg config.Config, dataDir, version string, deps api.Deps, lo
 		RequireToken: true,
 		Version:      version,
 		SyncEnabled:  cfg.SyncEnabled(),
+		AppFeedDir:   appFeedDir(),
 	}, remote)}), nil
+}
+
+// appFeedDir is where `make app-publish` puts the menu bar app's update feed.
+// Without a home directory no feed is served.
+func appFeedDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".local", "state", "walkingpad", "client", "feed")
 }
 
 // reasonOrNil flattens an error for structured logging.

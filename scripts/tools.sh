@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pinned dev tools for macOS arm64: download, verify SHA-256, cache in .tools/, print the binary path.
-# Usage: scripts/tools.sh <swiftlint|xcodegen>
+# Usage: scripts/tools.sh <swiftlint|xcodegen|sparkle>
 #        scripts/tools.sh --self-test   (proves a checksum mismatch is rejected)
 # Copied from ntfy-mac; same pins and checksums.
 # Bump a tool by changing its version and checksum below (checksum: `gh release view` asset digest).
@@ -18,6 +18,13 @@ XCODEGEN_VERSION="2.46.0"
 XCODEGEN_URL="https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
 XCODEGEN_SHA256="4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
 XCODEGEN_BIN="xcodegen/bin/xcodegen"
+
+# Sparkle's release tools (generate_appcast; sign_update sits beside it). The version apple/project.yml pins.
+# Digest: `gh api repos/sparkle-project/Sparkle/releases/tags/<version>` (assets[].digest).
+SPARKLE_VERSION="2.11.2"
+SPARKLE_URL="https://github.com/sparkle-project/Sparkle/releases/download/${SPARKLE_VERSION}/Sparkle-${SPARKLE_VERSION}.tar.xz"
+SPARKLE_SHA256="5bf1bedbee125ed4de7fa2499969976ba5bd8e2a5bd0c2e3a6ad8757178ac528"
+SPARKLE_BIN="bin/generate_appcast"
 
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -37,7 +44,10 @@ fetch() {
       exit 1
     fi
     mkdir -p "$work/out"
-    unzip -q "$work/archive" -d "$work/out"
+    case "$url" in
+      *.tar.xz) tar -xJf "$work/archive" -C "$work/out" ;;
+      *) unzip -q "$work/archive" -d "$work/out" ;;
+    esac
     chmod +x "$work/out/$rel"
     rm -rf "$dest"
     mkdir -p "$(dirname "$dest")"
@@ -63,7 +73,7 @@ self_test() {
   echo "tools.sh self-test ok"
 }
 
-tool="${1:?usage: tools.sh <swiftlint|xcodegen|--self-test>}"
+tool="${1:?usage: tools.sh <swiftlint|xcodegen|sparkle|--self-test>}"
 
 if [[ "$tool" == "--self-test" ]]; then
   (self_test)
@@ -76,7 +86,7 @@ if [[ "$(uname -s)-$(uname -m)" != "Darwin-arm64" ]]; then
 fi
 
 case "$tool" in
-  swiftlint | xcodegen) ;;
+  swiftlint | xcodegen | sparkle) ;;
   *)
     echo "unknown tool: $tool" >&2
     exit 1

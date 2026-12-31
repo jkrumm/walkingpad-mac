@@ -52,7 +52,9 @@ capped, a cold `check-fast` peaked at ~1.3 GiB.
 
 `make deploy` (or its alias `make up`) is the one command after every daemon
 change: it builds, swaps `/Applications/WalkingPad.app`, kickstarts the
-LaunchAgent and prints the live `/health` version. It sends no command to the belt.
+LaunchAgent and prints the live `/health` version. It sends no command to the belt. When `apple/` differs from the app's
+update feed it then runs `make app-publish` (release build, notarization, appcast; holds the Apple slot), and the installed
+MacBook app takes that build by itself (`docs/app-install.md`).
 
 - **Guard.** `make deploy`/`rollback` read `GET /status` first and refuse unless
   `belt_state` is `stopped`/`standby`, and when the pad dropped with a session open: a

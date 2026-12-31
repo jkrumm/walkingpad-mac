@@ -47,7 +47,7 @@ sign_bundle() {
   local item
   while IFS= read -r item; do
     sign_one "$item"
-  done < <(find "$app/Contents" -depth \( -name '*.framework' -o -name '*.xpc' -o -name '*.dylib' -o -name '*.app' \))
+  done < <(find "$app/Contents" -depth \( -name '*.framework' -o -name '*.xpc' -o -name '*.dylib' -o -name '*.app' -o -path '*/Sparkle.framework/Versions/*/Autoupdate' \))
   sign_one "$app"
 }
 

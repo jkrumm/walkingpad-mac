@@ -39,6 +39,7 @@ raycast/node_modules/
 
 # Swift client: generated Xcode project, derived data, SwiftPM build, pinned tools (scripts/tools.sh)
 /apple/WalkingPad.xcodeproj/
+/apple/Info.plist
 /apple/.dd/
 /apple/.dd-snap/
 /apple/.dd-release/

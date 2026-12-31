@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   let history: HistoryStore
   private var polling: Task<Void, Never>?
   private var hotkeys: HotkeyListener?
+  private var updater: AppUpdater?
 
   override init() {
     let preferences = HostPreferences(defaults: .standard)
@@ -70,6 +71,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     store.setDisplayDark(CGDisplayIsAsleep(CGMainDisplayID()) != 0)
     polling = Task { await store.run() }
     hotkeys = HotkeyListener(store: store)
+    updater = AppUpdater(
+      feed: { [access = settings.access] in access.updateFeed },
+      canRelaunch: { await store.canRelaunch() })
+    updater?.start()
   }
 
   @objc private func screensDidSleep() {

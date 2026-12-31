@@ -56,15 +56,15 @@ Signing: with a Developer ID identity in the keychain, the bundle keeps its Blue
 
 ## Install the menu bar app
 
-The app is built, signed and notarized on the mini, then copied to the MacBook. It needs the host URL and the remote token from [Remote listener and token](#remote-listener-and-token).
+The app is built, signed and notarized on the mini. A MacBook is set up once, and after that new builds arrive by themselves. The setup needs the host URL and the remote token from [Remote listener and token](#remote-listener-and-token).
 
 ```bash
-make app-release   # Release build, Developer ID, notarized, stapled
-make verify-app    # signature, Hardened Runtime, staple, Gatekeeper
-make install-macbook
+make app-release      # Release build, Developer ID, notarized, stapled
+make install-macbook  # first setup only
+make app-publish      # release into the update feed; make deploy runs it when apple/ changed
 ```
 
-`make app-release` holds the Apple build slot. Notarization can queue for up to 40 minutes, so run it in the background and read its log. `make install-macbook` runs on the mini. After you approve a dialog, it copies the bundle to `~/Applications/WalkingPad.app` on the MacBook, checks the signature, writes the host URL and token into the app, and relaunches it. The full procedure and its failure modes are in [docs/app-install.md](docs/app-install.md).
+`make app-release` holds the Apple build slot. Notarization can queue for up to 40 minutes, so run it in the background and read its log. `make install-macbook` runs on the mini. After you approve a dialog, it copies the bundle to `~/Applications/WalkingPad.app` on the MacBook, checks the signature, sets the host URL and token if they are missing, and opens the app. The app then checks the host for a new build at launch and hourly, and restarts into it while the belt is standing. The full procedure and its failure modes are in [docs/app-install.md](docs/app-install.md).
 
 Without the dialog, copy the bundle yourself and enter the host URL and the token in Settings.
 

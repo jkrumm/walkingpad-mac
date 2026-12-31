@@ -38,7 +38,7 @@ WalkingPad.app (Swift) ──HTTPS──▶ tailnet door ──▶ Go host ─�
 | Choice | Default | Changing it later costs |
 |-|-|-|
 | Host language | Keep Go | Low. A Swift host can replace it behind the same routes; the cost is proving the belt edge cases again |
-| Distribution | Owner installs only: a Developer ID signed and notarized build that the MacBook pulls from the mini after you approve one dialog showing the command | One row. Sparkle, GitHub Releases and a cask are additive and ntfy-mac has each script |
+| Distribution | Owner installs only: a Developer ID signed and notarized build. One approval dialog sets a MacBook up; after that the app updates itself (Sparkle) from a feed the host serves on the tailnet (`docs/app-install.md`) | One row. GitHub Releases and a cask are additive and ntfy-mac has each script |
 | Launcher | Hotkeys live in the app. `raycast/` stays untouched and is deleted once the app has run for 30 days (done 2026-12-25) | Tinycast commands are a separate small change in the personal extension; the API is the same either way |
 
 ## Rows (`docs/plan/`)

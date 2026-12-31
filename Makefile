@@ -27,7 +27,9 @@ SWIFT_JOBS    ?= 2
 SPM_CAP       := $(if $(CI),,--jobs $(SWIFT_JOBS))
 XCB_NICE      := $(if $(CI),,nice -n 10)
 XCB_CAP       := $(if $(CI),,-jobs $(SWIFT_JOBS) IDEBuildOperationMaxNumberOfConcurrentCompileTasks=$(SWIFT_JOBS))
-XCB           := $(XCB_NICE) xcodebuild $(XCB_CAP)
+# netrc, not the Keychain: resolving Sparkle's binary download waits on a Keychain prompt nobody answers on the
+# headless mini, and holds the Apple slot until it is killed.
+XCB           := $(XCB_NICE) xcodebuild -packageAuthorizationProvider netrc $(XCB_CAP)
 # The offscreen snapshot harness compiles only with SNAPSHOT_HARNESS. CI sets it on check-apple so the harness cannot rot;
 # app-release never does. make snapshots is its own Debug build with it (own derived data, so a local check-apple build
 # stays free of the harness); PNGs land in SNAP_DIR.
@@ -106,10 +108,13 @@ app-release: ## Release build of the menu bar app, Developer ID signed, notarize
 	NOTARIZE=$(NOTARIZE) $(APPLE_SLOT) scripts/sign.sh "$(CLIENT_APP)"
 	@printf "client built  : \033[1m%s\033[0m  %s\n" "$(VERSION)" "$(CLIENT_APP)"
 
+app-publish: app-release verify-app ## release the menu bar app into the update feed the host serves; the installed app takes it by itself
+	scripts/publish-app.sh "$(CLIENT_APP)"
+
 verify-app: ## check the built menu bar app: Developer ID, Hardened Runtime, stapled, Gatekeeper (NOTARIZE=0: signature only)
 	scripts/verify-signature.sh "$(CLIENT_APP)" $(if $(filter 0,$(NOTARIZE)),--developer-id,--release)
 
-install-macbook: ## pull the built app onto the MacBook (one approval dialog): verify, host URL, token into the Keychain, relaunch
+install-macbook: ## first setup of a MacBook only (one approval dialog): later builds arrive by app-publish
 	scripts/install-macbook.sh "$(CLIENT_APP)"
 
 test-live: ## PadKit decodes GET /status and /sessions from the live host (reads only)
@@ -141,6 +146,7 @@ deploy: ## ship the current build to /Applications and restart the LaunchAgent (
 	@sleep 1
 	@printf "daemon source : \033[1m%s\033[0m\n" "$(VERSION)"
 	@printf "daemon live   : %s\n" "$$($(MAKE) --no-print-directory version 2>/dev/null || echo '(no /health response yet — agent may still be booting)')"
+	@if ./scripts/app-publish-due.sh; then $(MAKE) --no-print-directory app-publish; fi
 	@echo "---"
 
 version: ## print the sha the live daemon reports on /health (exit 1 when it does not answer)
@@ -160,6 +166,7 @@ test: ## run all tests (script tests + Go race)
 	./scripts/test-deploy-guard.sh
 	./scripts/test-build-app-bundle.sh
 	./scripts/test-install-macbook.sh
+	./scripts/test-app-publish-due.sh
 	go test -race -count=1 ./...
 verify: ## probe the running daemon's /health — exit 0 = live and healthy; warns when the Argo sync is off
 	@body=$$(curl -fsS http://127.0.0.1:$(HTTP_PORT)/health) \

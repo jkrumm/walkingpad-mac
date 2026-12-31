@@ -48,7 +48,7 @@ check_code "$app" "WalkingPad.app"
 grep -q '^Identifier=com.jkrumm.walkingpad.client$' <<<"$info" || problem "WalkingPad.app: the identifier is not com.jkrumm.walkingpad.client"
 while IFS= read -r item; do
   check_code "$item" "nested ${item#"$app"/}"
-done < <(find "$app/Contents" \( -name '*.framework' -o -name '*.xpc' -o -name '*.dylib' -o -name '*.app' \))
+done < <(find "$app/Contents" \( -name '*.framework' -o -name '*.xpc' -o -name '*.dylib' -o -name '*.app' -o -path '*/Sparkle.framework/Versions/*/Autoupdate' \))
 
 if [[ "$mode" == --release ]]; then
   xcrun stapler validate "$app" >/dev/null || problem "no valid stapled notarization ticket"

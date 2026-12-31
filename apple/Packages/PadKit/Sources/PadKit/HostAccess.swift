@@ -45,6 +45,9 @@ public final class HostAccess {
   /// The token field differs from what the store sends.
   public var hasTokenChanges: Bool { token != savedToken }
 
+  /// The update feed of the saved host; nil without a host or a readable token.
+  public var updateFeed: UpdateFeed? { UpdateFeed(host: url, token: savedToken) }
+
   /// Points the store at the host, or leaves it unconfigured.
   public func connect(to url: URL?) {
     self.url = url

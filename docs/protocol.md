@@ -224,6 +224,7 @@ The remote listener exists for the tailnet door: the mini's Caddy terminates TLS
 | `GET /sessions/:uuid` | — | full session + samples | |
 | `GET /summary?period=today\|week\|month\|all` | — | aggregates | For totals views. An unknown `period` returns 400; a database fault returns 500. |
 | `GET /summary/days?from=YYYY-MM-DD&to=YYYY-MM-DD` | — | one total per calendar day | For the app's History chart. See below. |
+| `GET /app/{file}` | — | the app's update feed | Remote listener only. `appcast.xml` or `WalkingPad-<build>.zip` from `~/.local/state/walkingpad/client/feed`; any other name is a 404 (`docs/app-install.md`). |
 | `POST /sync/argo` | — | `{"synced":N,"failed":M}` | Manual trigger (otherwise every 60 s, and as soon as the live push sees a session close, before it reports `ended`). Any failed item makes the call fail with `500`; it stays queued for the next tick. |
 
 ### How a stop holds

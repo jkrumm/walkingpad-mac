@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# First setup of a MacBook only: every later build arrives by itself (`make app-publish`, docs/app-install.md).
 # Installs the built WalkingPad.app on the MacBook by pulling, not pushing: the mini's `iumac` key runs a fixed verb
 # list only (no rsync, no arbitrary commands), so the one MacBook-side command goes through ask-human.sh, which
 # shows it in a native dialog on the MacBook and runs it on the owner's click. One dialog does the whole install.
@@ -6,7 +7,8 @@
 # Usage: scripts/install-macbook.sh <path to the built WalkingPad.app on this machine>
 # The MacBook rsyncs the bundle from the mini (`ssh mini`) into ~/Applications/WalkingPad.app, verifies the signature,
 # the staple and Gatekeeper, checks that the bundle's version is the one built here, quits the running copy, writes the
-# host URL into the app's preferences, stores the remote token in the login Keychain and opens the app.
+# host URL into the app's preferences and stores the remote token in the login Keychain (each only when it is not set
+# yet) and opens the app.
 #
 # The token never appears in the dialog, in argv, in the command's output or in a file: the MacBook reads it from
 # `ssh mini walkingpad token` into a shell variable and hands it to `security -i` on stdin (printf is a builtin, so no
@@ -57,12 +59,8 @@ v=$(defaults read "$dest/Contents/Info" CFBundleShortVersionString)
 [ "$v" = '@VERSION@' ] && echo "version: $v is the build" || { echo "version: $v, built @VERSION@"; exit 1; }
 pkill -x WalkingPad || true
 sleep 1
-defaults write com.jkrumm.walkingpad.client hostURL '@URL@'
-t=$(ssh -o BatchMode=yes @MINI@ '@DAEMON@ token')
-[ -n "$t" ] || { echo 'token: the mini returned none'; exit 1; }
-security delete-generic-password -s com.jkrumm.walkingpad.client -a host-token >/dev/null 2>&1 || true
-printf 'add-generic-password -s com.jkrumm.walkingpad.client -a host-token -T %s -w %s\n' "$dest" "$t" | security -i >/dev/null 2>&1
-unset t
+defaults read com.jkrumm.walkingpad.client hostURL >/dev/null 2>&1 || defaults write com.jkrumm.walkingpad.client hostURL '@URL@'
+if ! security find-generic-password -s com.jkrumm.walkingpad.client -a host-token >/dev/null 2>&1; then t=$(ssh -o BatchMode=yes @MINI@ '@DAEMON@ token'); [ -n "$t" ] || { echo 'token: the mini returned none'; exit 1; }; printf 'add-generic-password -s com.jkrumm.walkingpad.client -a host-token -T %s -w %s\n' "$dest" "$t" | security -i >/dev/null 2>&1; unset t; fi
 security find-generic-password -s com.jkrumm.walkingpad.client -a host-token >/dev/null && echo 'token: stored in the login Keychain' || { echo 'token: not stored'; exit 1; }
 open "$dest" && echo 'relaunched: ~/Applications/WalkingPad.app'
 MACBOOK
@@ -85,8 +83,10 @@ ask_human="${ASK_HUMAN:-$HOME/SourceRoot/dotfiles/scripts/ask-human.sh}"
 [[ -x "$ask_human" ]] || fail "ask-human.sh not found at $ask_human"
 
 set +e
-id="$("$ask_human" ask "Install WalkingPad.app (build $version) from ${mini_host} into ~/Applications, connect it to the host and relaunch it" \
-  --key walkingpad-install-macbook --cmd "$cmd" | head -n 1)"
+id="$("$ask_human" ask "Set up WalkingPad.app (build $version) once: from then on new builds arrive by themselves" \
+  --title 'WalkingPad: last install click' \
+  --mission "Installs the self-updating app once. Without you it cannot: replacing it over ssh is refused by macOS." \
+  --key walkingpad-setup-macbook --cmd "$cmd" | head -n 1)"
 rc=${PIPESTATUS[0]}
 set -e
 
