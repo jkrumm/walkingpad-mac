@@ -9,7 +9,7 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
 - Never send `POST /start`, `/stop`, `/speed` or `/pref/*` to the live host from a test or a
   proof: the belt is a physical machine with a person on it. GETs against `http://127.0.0.1:7706`
   are fine (`make test-live`).
-- Every `xcodebuild` goes through `scripts/apple-slot.sh`. Edit `apple/project.yml`, never the
+- Every `xcodebuild` goes through `$(APPLE_SLOT)` in the Makefile (`basalt-apple-slot`). Edit `apple/project.yml`, never the
   generated project. Swift 6 language mode with complete concurrency checking; warnings are errors in
   the app and in PadKit. swift-format owns layout (`.swift-format`), SwiftLint `--strict` owns the
   rest (`.swiftlint.yml`); tools are pinned with checksums in `scripts/tools.sh`.
