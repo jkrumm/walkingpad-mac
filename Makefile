@@ -19,8 +19,10 @@ DATA_DIR      := $(HOME)/Library/Application Support/$(APP_NAME)
 SWIFT_FILES   := apple/WalkingPad apple/Packages/PadKit/Sources apple/Packages/PadKit/Tests apple/Packages/PadKit/Package.swift
 PADKIT        := apple/Packages/PadKit
 TOOLS         := scripts/tools.sh
+# The shared Apple tools (slot wrapper and Mac release) come from one pinned basalt-config.
+BASALT_CONFIG := bunx --package basalt-config@2.6.1
 # Every xcodebuild and the signing run in the mini's one Apple slot; bare where there is no factory.
-APPLE_SLOT    := bunx --package basalt-config@2.2.0 basalt-apple-slot --name walkingpad-mac-apple
+APPLE_SLOT    := $(BASALT_CONFIG) basalt-apple-slot --name walkingpad-mac-apple
 # Build jobs cap for every xcodebuild here: the uncapped build starts one swift-frontend per core (12), which peaked the
 # walkingpad-mac-apple slot step at ~2.9 GiB. Two jobs at low priority, as iris does; CI (CI set) has a runner of its own.
 # swift test is capped at the same job count: uncapped, a cold build peaked the fast step at ~3.1 GiB (~0.9 GiB at two).
@@ -44,6 +46,19 @@ CLIENT_BUILT  := $(CLIENT_DD)/Build/Products/Release/$(APP_NAME).app
 CLIENT_DIR    := $(HOME)/.local/state/$(BINARY)/client
 CLIENT_APP    := $(CLIENT_DIR)/$(APP_NAME).app
 NOTARIZE      ?= 1
+# apple/release.json names the app through this link, so the shared release tool works on CLIENT_APP outside the repo.
+CLIENT_LINK   := mkdir -p $(CLIENT_DD) "$(CLIENT_DIR)" && ln -sfn "$(CLIENT_DIR)" $(CLIENT_DD)/client
+MAC_RELEASE   := $(BASALT_CONFIG) basalt-mac-release
+RELEASE_CONFIG := --config apple/release.json
+# Where the release tool reads a credential that is not in the environment (through secrets-run, never a bare op).
+APPLE_CREDENTIALS_ITEM ?= op://mini/apple-developer
+# The mini's signing keychain, which a reboot leaves locked; passed on only where both files exist.
+SIGNING_KEYCHAIN ?= $(HOME)/Library/Keychains/iris-signing.keychain-db
+SIGNING_KEYCHAIN_PASS_FILE ?= $(HOME)/.local/state/apple-developer/signing-keychain.pass
+SIGNING_ENV    = $(if $(and $(wildcard $(SIGNING_KEYCHAIN)),$(wildcard $(SIGNING_KEYCHAIN_PASS_FILE))),SIGNING_KEYCHAIN="$(SIGNING_KEYCHAIN)" SIGNING_KEYCHAIN_PASS_FILE="$(SIGNING_KEYCHAIN_PASS_FILE)")
+RELEASE_ENV    = APPLE_CREDENTIALS_ITEM="$(APPLE_CREDENTIALS_ITEM)"
+# A notarization that ran out of time failed on Apple's side, not on these files: the slot must not refuse a second try.
+NOTARY_SLOT    = BASALT_APPLE_RERUN=1 $(RELEASE_ENV) $(APPLE_SLOT) $(MAC_RELEASE) notarize $(RELEASE_CONFIG)
 
 VERSION       := $(shell ./scripts/build-version.sh)
 ROLLBACK_DIR  := $(HOME)/.local/state/$(BINARY)/rollback
@@ -105,15 +120,26 @@ app-release: ## Release build of the menu bar app, Developer ID signed, notarize
 	$(APPLE_SLOT) $(XCB) -project apple/WalkingPad.xcodeproj -scheme WalkingPad -configuration Release \
 	  -destination 'platform=macOS' -derivedDataPath $(CLIENT_DD) CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
 	  MARKETING_VERSION=$(VERSION) CURRENT_PROJECT_VERSION=$$(git rev-list --count HEAD) build
-	rm -rf "$(CLIENT_APP)" && mkdir -p "$(CLIENT_DIR)" && ditto $(CLIENT_BUILT) "$(CLIENT_APP)"
-	NOTARIZE=$(NOTARIZE) $(APPLE_SLOT) scripts/sign.sh "$(CLIENT_APP)"
+	$(CLIENT_LINK) && rm -rf "$(CLIENT_APP)" && ditto $(CLIENT_BUILT) "$(CLIENT_APP)"
+	$(SIGNING_ENV) $(RELEASE_ENV) $(APPLE_SLOT) $(MAC_RELEASE) sign $(RELEASE_CONFIG)
+ifneq ($(NOTARIZE),0)
+	$(NOTARY_SLOT) || { echo "app-release: with a submission id above, continue with: make app-release-resume ID=<id>" >&2; exit 1; }
+endif
 	@printf "client built  : \033[1m%s\033[0m  %s\n" "$(VERSION)" "$(CLIENT_APP)"
+
+app-release-resume: ## wait on a submitted notarization and staple it, without a build or a new signature (ID=<submission id>)
+	@[ -n "$(ID)" ] || { echo "app-release-resume: give ID=<submission id>" >&2; exit 2; }
+	$(CLIENT_LINK)
+	$(NOTARY_SLOT) --resume "$(ID)"
 
 app-publish: app-release verify-app ## release the menu bar app into the update feed the host serves; the installed app takes it by itself
 	scripts/publish-app.sh "$(CLIENT_APP)"
 
 verify-app: ## check the built menu bar app: Developer ID, Hardened Runtime, stapled, Gatekeeper (NOTARIZE=0: signature only)
-	scripts/verify-signature.sh "$(CLIENT_APP)" $(if $(filter 0,$(NOTARIZE)),--developer-id,--release)
+	$(CLIENT_LINK)
+	$(RELEASE_ENV) $(MAC_RELEASE) verify $(RELEASE_CONFIG) $(if $(filter 0,$(NOTARIZE)),--developer-id,--release)
+	@codesign -dvv "$(CLIENT_APP)" 2>&1 | grep -qx 'Identifier=com.jkrumm.walkingpad.client' \
+	  || { echo "verify-app: the identifier is not com.jkrumm.walkingpad.client" >&2; exit 1; }
 
 install-macbook: ## first setup of a MacBook only (one approval dialog): later builds arrive by app-publish
 	scripts/install-macbook.sh "$(CLIENT_APP)"
@@ -200,4 +226,4 @@ lint: ## run golangci-lint (pre-commit hook also runs this)
 clean: ## remove build artifacts
 	rm -rf $(BIN_DIR) coverage.out apple/.dd apple/.dd-snap apple/.dd-release apple/.snapshots apple/WalkingPad.xcodeproj $(PADKIT)/.build
 
-.PHONY: help check check-fast check-apple app-release verify-app install-macbook lint-swift test-swift snapshots test-live contracts up deploy version rollback test verify logs scan fmt lint clean
+.PHONY: help check check-fast check-apple app-release app-release-resume verify-app install-macbook lint-swift test-swift snapshots test-live contracts up deploy version rollback test verify logs scan fmt lint clean

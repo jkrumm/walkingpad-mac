@@ -30,7 +30,7 @@ settings:
     MARKETING_VERSION: "0.0.0"
     CURRENT_PROJECT_VERSION: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
-    # Builds are unsigned; `make app-release` signs the Release build afterwards with scripts/sign.sh.
+    # Builds are unsigned; `make app-release` signs the Release build afterwards (apple/release.json).
     CODE_SIGNING_ALLOWED: NO
     CODE_SIGN_IDENTITY: ""
 

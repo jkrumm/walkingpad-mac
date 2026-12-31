@@ -60,6 +60,7 @@ The app is built, signed and notarized on the mini. A MacBook is set up once, an
 
 ```bash
 make app-release      # Release build, Developer ID, notarized, stapled
+make app-release-resume ID=<id>  # after a notarization timeout: same bundle, same submission
 make install-macbook  # first setup only
 make app-publish      # release into the update feed; make deploy runs it when apple/ changed
 ```

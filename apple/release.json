@@ -1,0 +1,4 @@
+{
+  "app": ".dd-release/client/WalkingPad.app",
+  "expect": { "entitlements": [] }
+}

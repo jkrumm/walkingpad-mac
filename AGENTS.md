@@ -107,7 +107,7 @@ counter and set-speed gotchas fail silently and live there.
 ```
 cmd/walkingpad/main.go                  # CLI entrypoint; compiled to `walkingpad`
 internal/                                # the Go host: ble, session, store, api, sync, config, logger
-scripts/                                 # Info.plist.tmpl, build-app-bundle.sh, tools.sh, sign.sh
+scripts/                                 # Info.plist.tmpl, build-app-bundle.sh, tools.sh
 contracts/fixtures/                      # golden API responses, written by internal/api/contract_test.go
 apple/project.yml                        # XcodeGen spec of the Swift menu bar app (the .xcodeproj is generated)
 apple/WalkingPad/                        # the app target: menu bar item, popover, Settings and History windows, hotkeys

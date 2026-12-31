@@ -46,7 +46,8 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
   listener and skips it). The menu bar title's values are `MenuBarValues` (PadKit, UserDefaults `menuBarValues`).
 - The app icon is `apple/branding/AppIcon.icns` split into `apple/WalkingPad/Assets.xcassets/AppIcon.appiconset`
   (`iconutil -c iconset`); never redraw the mark.
-- **Release and update:** `make app-release` signs (Developer ID), notarizes and staples the app; `make app-publish` (run by
+- **Release and update:** `make app-release` signs (Developer ID), notarizes and staples the app with the shared
+  `basalt-mac-release` (`apple/release.json`; a missing feature is filed on basalt-config); `make app-publish` (run by
   `make deploy` when `apple/` changed) puts it into the feed the installed app updates itself from. `make install-macbook` is
   the first setup of a MacBook only, never per build. `Updater.swift` restarts the app only when `PadStore.canRelaunch()`.
   Sparkle is pinned twice, `apple/project.yml` and `scripts/tools.sh`; its `Autoupdate` is signed like every nested binary. `app-release` holds the Apple slot and notarization can queue for hours: read `docs/app-install.md` before
