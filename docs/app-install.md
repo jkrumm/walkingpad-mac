@@ -1,6 +1,6 @@
 # Release, self-update and first install of the menu bar app
 
-How `make app-release`, `make verify-app`, `make app-publish` and `make install-macbook` work, and why. Row: `app-install` in `docs/plan/app/`.
+The menu bar app is released with `make app-release`, reaches installed MacBooks through the update feed, and is set up once per MacBook with `make install-macbook`.
 
 `make app-release` builds Release (`apple/.dd-release`, arm64, `MARKETING_VERSION` is the
 `scripts/build-version.sh` sha, `CURRENT_PROJECT_VERSION` the commit count), copies it to
