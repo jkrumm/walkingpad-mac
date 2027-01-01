@@ -25,7 +25,7 @@ host_url="${WALKINGPAD_HOST_URL:-}"
 build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")"
 [[ "$build" =~ ^[0-9]+$ ]] || fail "CFBundleVersion is not a number"
 name="WalkingPad-$build.zip"
-bin="$(dirname "$("$root/scripts/tools.sh" sparkle)")"
+bin="$(dirname "$("$root/scripts/sparkle-tools.sh")")"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

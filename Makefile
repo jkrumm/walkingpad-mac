@@ -15,12 +15,15 @@ LOG_ERR       := $(LOG_DIR)/$(BINARY).err
 HTTP_PORT     := 7706
 DATA_DIR      := $(HOME)/Library/Application Support/$(APP_NAME)
 
-# Swift client (apple/): sources the format and lint tiers read, pinned tools, the Xcode slot.
+# Swift client (apple/): sources the format and lint tiers read, the Xcode slot, the shared Apple tools.
 SWIFT_FILES   := apple/WalkingPad apple/WalkingPadViewTests apple/Packages/PadKit/Sources apple/Packages/PadKit/Tests apple/Packages/PadKit/Package.swift
 PADKIT        := apple/Packages/PadKit
-TOOLS         := scripts/tools.sh
-# The shared Apple tools (slot wrapper and Mac release) come from one pinned basalt-config.
+# The shared Apple tools (slot wrapper, Mac release, Swift standard) come from one pinned basalt-config. Bump: change the
+# version, run `$(SWIFT_STANDARD) write` and commit what it writes.
 BASALT_CONFIG := bunx --package basalt-config@2.6.1
+SWIFT_STANDARD := $(BASALT_CONFIG) basalt-swift-standard
+# The pinned SwiftLint and XcodeGen land in .tools/, which CI caches.
+SWIFT_TOOL    := XDG_CACHE_HOME="$(CURDIR)/.tools" $(SWIFT_STANDARD) tool
 # Every xcodebuild and the signing run in the mini's one Apple slot; bare where there is no factory.
 APPLE_SLOT    := $(BASALT_CONFIG) basalt-apple-slot --name walkingpad-mac-apple
 # Build jobs cap for every xcodebuild here: the uncapped build starts one swift-frontend per core (12), which peaked the
@@ -93,7 +96,7 @@ check-fast: ## the lead's tier, no xcodebuild: gofmt, vet, golangci-lint, go tes
 	$(MAKE) --no-print-directory test-swift
 
 check-apple: ## xcodegen + xcodebuild of apple/WalkingPad in the Apple slot (one Xcode job on the mini)
-	cd apple && "$$(../$(TOOLS) xcodegen)" generate --quiet
+	xcodegen="$$($(SWIFT_TOOL) xcodegen)" && cd apple && "$$xcodegen" generate --quiet
 	$(APPLE_SLOT) $(XCB) -project apple/WalkingPad.xcodeproj -scheme WalkingPad -configuration Debug \
 	  -destination 'platform=macOS' -derivedDataPath apple/.dd CODE_SIGNING_ALLOWED=NO \
 	  $(if $(CI),$(SNAP_FLAGS)) build
@@ -102,20 +105,20 @@ check-apple: ## xcodegen + xcodebuild of apple/WalkingPad in the Apple slot (one
 	$(MAKE) --no-print-directory test-views
 
 test-views: ## the popover, Settings and History in offscreen windows: every control has a name and an identifier, History keeps its place
-	cd apple && "$$(../$(TOOLS) xcodegen)" generate --quiet
+	xcodegen="$$($(SWIFT_TOOL) xcodegen)" && cd apple && "$$xcodegen" generate --quiet
 	$(APPLE_SLOT) $(XCB) -project apple/WalkingPad.xcodeproj -scheme WalkingPadViewTests -configuration Debug \
 	  -destination 'platform=macOS' -derivedDataPath apple/.dd CODE_SIGNING_ALLOWED=NO test
 
-lint-swift: ## swift format lint + SwiftLint (pinned by scripts/tools.sh) over apple/
+lint-swift: ## swift format lint, SwiftLint and the check of the shared Swift standard over apple/
+	$(SWIFT_STANDARD) check
 	swift format lint --strict -r $(SWIFT_FILES)
-	$(TOOLS) --self-test
-	"$$($(TOOLS) swiftlint)" lint --strict --no-cache --quiet
+	swiftlint="$$($(SWIFT_TOOL) swiftlint)" && "$$swiftlint" lint --strict --no-cache --quiet
 
 test-swift: ## swift test of apple/Packages/PadKit (decodes contracts/fixtures)
 	cd $(PADKIT) && swift test $(SPM_CAP)
 
 snapshots: ## draw the popover in every state and Settings, light and dark, offscreen into SNAP_DIR (SNAP_LIVE_URL adds the live host, GETs only)
-	cd apple && "$$(../$(TOOLS) xcodegen)" generate --quiet
+	xcodegen="$$($(SWIFT_TOOL) xcodegen)" && cd apple && "$$xcodegen" generate --quiet
 	$(APPLE_SLOT) $(XCB) -project apple/WalkingPad.xcodeproj -scheme WalkingPad -configuration Debug \
 	  -destination 'platform=macOS' -derivedDataPath apple/.dd-snap CODE_SIGNING_ALLOWED=NO \
 	  $(SNAP_FLAGS) build
@@ -126,7 +129,7 @@ docs-images: ## redraw the README pictures into docs/images/ (holds the Apple sl
 	scripts/docs-images.sh
 
 app-release: ## Release build of the menu bar app, Developer ID signed, notarized and stapled into CLIENT_APP (NOTARIZE=0 signs only)
-	cd apple && "$$(../$(TOOLS) xcodegen)" generate --quiet
+	xcodegen="$$($(SWIFT_TOOL) xcodegen)" && cd apple && "$$xcodegen" generate --quiet
 	$(APPLE_SLOT) $(XCB) -project apple/WalkingPad.xcodeproj -scheme WalkingPad -configuration Release \
 	  -destination 'platform=macOS' -derivedDataPath $(CLIENT_DD) CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
 	  MARKETING_VERSION=$(VERSION) CURRENT_PROJECT_VERSION=$$(git rev-list --count HEAD) build
@@ -204,6 +207,7 @@ test: ## run all tests (script tests + Go race)
 	./scripts/test-build-app-bundle.sh
 	./scripts/test-install-macbook.sh
 	./scripts/test-app-publish-due.sh
+	./scripts/sparkle-tools.sh --self-test
 	go test -race -count=1 ./...
 verify: ## probe the running daemon's /health — exit 0 = live and healthy; warns when the Argo sync is off
 	@body=$$(curl -fsS http://127.0.0.1:$(HTTP_PORT)/health) \

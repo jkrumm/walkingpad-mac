@@ -37,7 +37,7 @@ raycast/node_modules/
 # Claude Code transcripts / sub-agent output
 .claude/cache/
 
-# Swift client: generated Xcode project, derived data, SwiftPM build, pinned tools (scripts/tools.sh)
+# Swift client: generated Xcode project, derived data, SwiftPM build, downloaded tools (.tools/)
 /apple/WalkingPad.xcodeproj/
 /apple/Info.plist
 /apple/.dd/

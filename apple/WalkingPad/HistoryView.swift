@@ -314,6 +314,7 @@ private struct SessionRow: View {
         Spacer()
         Text("\(PadFormat.speed(session.avgSpeedKmh)) km/h").foregroundStyle(.secondary)
         Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+          .accessibilityHidden(true)  // the row is a button
       }
       .font(.callout)
       .monospacedDigit()

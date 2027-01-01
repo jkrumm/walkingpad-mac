@@ -21,9 +21,15 @@ struct MenuBarTitle: View {
     let content = MenuBarContent(
       phase: store.phase, status: store.status, speed: store.displayedSpeed, values: values,
       failure: store.unseenFailure)
-    Image(systemName: content.symbol)
+    // The symbol is the only thing here that says the state; the text holds numbers.
+    Image(systemName: content.symbol).accessibilityLabel(name)
     if let text = content.text {
       Text(text).monospacedDigit()
     }
+  }
+
+  private var name: String {
+    let state = "WalkingPad: \(store.phase.title)"
+    return store.status?.recordingError == nil ? state : "\(state), walk not recorded"
   }
 }

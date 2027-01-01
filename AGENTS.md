@@ -44,7 +44,7 @@ peaked the `walkingpad-mac-apple` slot step at ~2.9 GiB; capped, one run peaked 
 `swift test` takes the same cap (`--jobs $(SWIFT_JOBS)`, off in CI): uncapped, a cold build peaked `check-fast` at ~3.1 GiB;
 capped, a cold `check-fast` peaked at ~1.3 GiB.
 The CI `select` job skips `check` when a push changes only what `basalt-changed.json` ignores (`docs/`, `.changes/`, `*.md`).
-`APPLE_SLOT` is `basalt-apple-slot` from `basalt-config`, run through `bunx` (bun is needed wherever an Apple target runs).
+`APPLE_SLOT` is `basalt-apple-slot` from `basalt-config`, run through `bunx` (bun is needed wherever an Apple target or `lint-swift` runs).
 `project.yaml` `checks` names the tiers. Run `make check-apple` locally only when you changed
 `apple/project.yml` or app code: it takes the mini's one Apple slot (the factory's apple class), shared with iris and ntfy-mac.
 `make fmt` fixes Go and Swift formatting; `make contracts` rewrites the API fixtures. lefthook
@@ -107,7 +107,7 @@ counter and set-speed gotchas fail silently and live there.
 ```
 cmd/walkingpad/main.go                  # CLI entrypoint; compiled to `walkingpad`
 internal/                                # the Go host: ble, session, store, api, sync, config, logger
-scripts/                                 # Info.plist.tmpl, build-app-bundle.sh, tools.sh
+scripts/                                 # Info.plist.tmpl, build-app-bundle.sh, sparkle-tools.sh
 contracts/fixtures/                      # golden API responses, written by internal/api/contract_test.go
 apple/project.yml                        # XcodeGen spec of the Swift menu bar app (the .xcodeproj is generated)
 apple/WalkingPad/                        # the app target: menu bar item, popover, Settings and History windows, hotkeys

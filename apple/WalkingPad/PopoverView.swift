@@ -54,6 +54,7 @@ private struct PopoverHeader: View {
         .font(.title2)
         .foregroundStyle(store.phase.hasPad ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
         .frame(width: 28)
+        .accessibilityHidden(true)  // the title beside it says the state
       VStack(alignment: .leading, spacing: 1) {
         Text(title).font(.headline)
         if let device = store.status?.device, store.phase.hasPad, !device.name.isEmpty {

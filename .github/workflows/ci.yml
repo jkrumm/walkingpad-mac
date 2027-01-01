@@ -44,8 +44,8 @@ jobs:
   check:
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.check != 'false') }}
-    # Public repo: hosted macOS minutes are free. Runner and Xcode as in ntfy-mac's ci.yml.
-    runs-on: macos-26 # pinned image; macos-latest drifts
+    # Public repo: hosted macOS minutes are free. The image carries Xcode 27, the compiler that builds the release.
+    runs-on: xcode-27
     timeout-minutes: 30
     env:
       APPLE_JOBS: "0" # the runner is this job's alone: no -jobs cap from basalt-apple-slot
@@ -57,8 +57,15 @@ jobs:
         with:
           bun-version: 1.5.0
 
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+      # The image's default Xcode. Its build number keys the cache below.
+      - name: Xcode version
+        id: xcode
+        shell: bash
+        run: |
+          version=$(xcodebuild -version)
+          echo "$version"
+          grep -q '^Xcode 27\.' <<<"$version" || { echo "::error::this runner has no Xcode 27"; exit 1; }
+          echo "build=$(awk '/Build version/ {print $3}' <<<"$version")" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-go@v7
         with:
@@ -78,9 +85,9 @@ jobs:
           path: |
             apple/Packages/PadKit/.build
             .tools
-          key: spm-${{ runner.os }}-xcode-26.6-${{ hashFiles('apple/Packages/PadKit/Package.swift', 'apple/project.yml', 'scripts/tools.sh') }}
+          key: spm-${{ runner.os }}-xcode-${{ steps.xcode.outputs.build }}-${{ hashFiles('apple/Packages/PadKit/Package.swift', 'apple/project.yml', 'scripts/sparkle-tools.sh', 'Makefile') }}
           restore-keys: |
-            spm-${{ runner.os }}-xcode-26.6-
+            spm-${{ runner.os }}-xcode-${{ steps.xcode.outputs.build }}-
 
       - name: Check
         run: make check

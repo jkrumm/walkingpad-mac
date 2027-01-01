@@ -1,23 +1,10 @@
 #!/usr/bin/env bash
-# Pinned dev tools for macOS arm64: download, verify SHA-256, cache in .tools/, print the binary path.
-# Usage: scripts/tools.sh <swiftlint|xcodegen|sparkle>
-#        scripts/tools.sh --self-test   (proves a checksum mismatch is rejected)
-# Copied from ntfy-mac; same pins and checksums.
-# Bump a tool by changing its version and checksum below (checksum: `gh release view` asset digest).
-# The tool variables are read through indirect expansion (${!var}), which shellcheck cannot follow.
-# shellcheck disable=SC2034
+# Sparkle's release tools for macOS arm64: download, verify SHA-256, cache in .tools/, print the path of
+# bin/generate_appcast (sign_update sits beside it). SwiftLint and XcodeGen come from basalt-swift-standard.
+# Usage: scripts/sparkle-tools.sh
+#        scripts/sparkle-tools.sh --self-test   (proves a checksum mismatch is rejected)
+# Bump: change the version and checksum below, and the version in apple/project.yml.
 set -euo pipefail
-
-SWIFTLINT_VERSION="0.65.1"
-SWIFTLINT_URL="https://github.com/realm/SwiftLint/releases/download/${SWIFTLINT_VERSION}/portable_swiftlint.zip"
-SWIFTLINT_SHA256="c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0"
-SWIFTLINT_BIN="swiftlint"
-
-# XcodeGen finds its setting presets in ../share relative to the binary, so the tree stays intact.
-XCODEGEN_VERSION="2.46.0"
-XCODEGEN_URL="https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
-XCODEGEN_SHA256="4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
-XCODEGEN_BIN="xcodegen/bin/xcodegen"
 
 # Sparkle's release tools (generate_appcast; sign_update sits beside it). The version apple/project.yml pins.
 # Digest: `gh api repos/sparkle-project/Sparkle/releases/tags/<version>` (assets[].digest).
@@ -25,7 +12,6 @@ SPARKLE_VERSION="2.11.2"
 SPARKLE_URL="https://github.com/sparkle-project/Sparkle/releases/download/${SPARKLE_VERSION}/Sparkle-${SPARKLE_VERSION}.tar.xz"
 SPARKLE_SHA256="5bf1bedbee125ed4de7fa2499969976ba5bd8e2a5bd0c2e3a6ad8757178ac528"
 SPARKLE_BIN="bin/generate_appcast"
-
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -70,40 +56,24 @@ self_test() {
   [[ ! -e "$work/bad" ]] || { echo "self-test failed: rejected archive was installed" >&2; exit 1; }
   fetch "file://$work/tool.zip" "$good" "$work/good" tool
   [[ -x "$work/good/tool" ]] || { echo "self-test failed: valid archive not installed" >&2; exit 1; }
-  echo "tools.sh self-test ok"
+  echo "sparkle-tools.sh self-test ok"
 }
 
-tool="${1:?usage: tools.sh <swiftlint|xcodegen|sparkle|--self-test>}"
-
-if [[ "$tool" == "--self-test" ]]; then
+if [[ "${1:-}" == "--self-test" ]]; then
   (self_test)
   exit 0
 fi
 
 if [[ "$(uname -s)-$(uname -m)" != "Darwin-arm64" ]]; then
-  echo "tools.sh supports macOS arm64 only" >&2
+  echo "sparkle-tools.sh supports macOS arm64 only" >&2
   exit 1
 fi
 
-case "$tool" in
-  swiftlint | xcodegen | sparkle) ;;
-  *)
-    echo "unknown tool: $tool" >&2
-    exit 1
-    ;;
-esac
-
-upper=$(echo "$tool" | tr '[:lower:]' '[:upper:]')
-version_var="${upper}_VERSION"
-url_var="${upper}_URL"
-sha_var="${upper}_SHA256"
-bin_var="${upper}_BIN"
-version="${!version_var}"
-dest="$root/.tools/$tool-$version"
-bin="$dest/${!bin_var}"
+dest="$root/.tools/sparkle-$SPARKLE_VERSION"
+bin="$dest/$SPARKLE_BIN"
 
 if [[ ! -x "$bin" ]]; then
-  echo "fetching $tool $version" >&2
-  fetch "${!url_var}" "${!sha_var}" "$dest" "${!bin_var}" >&2
+  echo "fetching sparkle $SPARKLE_VERSION" >&2
+  fetch "$SPARKLE_URL" "$SPARKLE_SHA256" "$dest" "$SPARKLE_BIN" >&2
 fi
 echo "$bin"

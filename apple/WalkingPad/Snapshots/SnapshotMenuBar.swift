@@ -42,8 +42,8 @@
       HStack(spacing: 4) {
         Spacer()
         MenuBarTitle(store: store, values: values)
-        Image(systemName: "wifi").padding(.leading, 10)
-        Image(systemName: "battery.75percent")
+        Image(systemName: "wifi").padding(.leading, 10).accessibilityHidden(true)
+        Image(systemName: "battery.75percent").accessibilityHidden(true)
         Text("Sun 22 Nov 14:05").padding(.leading, 6)
       }
       .font(.system(size: 13))

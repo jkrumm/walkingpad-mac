@@ -270,13 +270,13 @@ enum HistoryClock {
       host.requests.contains { $0.hasPrefix("/sessions?limit=3&before=2026-05-17T13:22:11Z") })
   }
 
-  @Test func loadMoreDuringAReloadAsksForNothing() async {
+  @Test func loadMoreDuringAReloadAsksForNothing() async throws {
     let host = HistoryHost(Self.populated)
     let history = store(host, pageSize: 3)
     await history.reload()
     host.holdFirstPage()
     let reload = Task { await history.reload() }
-    while host.held == 0 { await Task.yield() }
+    try await waitUntil("the reload's held first page") { host.held > 0 }
     await history.loadMore()
     #expect(!host.requests.contains { $0.contains("before=") })
     host.release()

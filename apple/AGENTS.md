@@ -15,7 +15,9 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
 - Every `xcodebuild` goes through `$(APPLE_SLOT)` in the Makefile (`basalt-apple-slot`). Edit `apple/project.yml`, never the
   generated project. Swift 6 language mode with complete concurrency checking; warnings are errors in
   the app and in PadKit. swift-format owns layout (`.swift-format`), SwiftLint `--strict` owns the
-  rest (`.swiftlint.yml`); tools are pinned with checksums in `scripts/tools.sh`.
+  rest. The rules are the shared standard of `basalt-config`: `.swiftlint.base.yml` and `.swift-format` are written by
+  `basalt-swift-standard write` (never edit them), `.swiftlint.yml` holds this repo's paths and exceptions, and
+  `make lint-swift` runs its `check` and takes the pinned SwiftLint and XcodeGen from its `tool` verb.
 - The app's bundle id is `com.jkrumm.walkingpad.client`; `com.jkrumm.walkingpad` is the host daemon,
   whose Bluetooth grant is tied to that id.
 - History (`HistoryStore` in PadKit, `HistoryView`) only issues GETs. A day is the host's local calendar day and a
@@ -59,7 +61,7 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
   `basalt-mac-release` (`apple/release.json`; a missing feature is filed on basalt-config); `make app-publish` (run by
   `make deploy` when `apple/` changed, markdown aside) puts it into the feed the installed app updates itself from. `make install-macbook` is
   the first setup of a MacBook only, never per build. `Updater.swift` restarts the app only when `PadStore.canRelaunch()`.
-  Sparkle is pinned twice, `apple/project.yml` and `scripts/tools.sh`; its `Autoupdate` is signed like every nested binary. `app-release` holds the Apple slot and notarization can queue for hours: read `docs/app-install.md` before
+  Sparkle is pinned twice, `apple/project.yml` and `scripts/sparkle-tools.sh`; its `Autoupdate` is signed like every nested binary. `app-release` holds the Apple slot and notarization can queue for hours: read `docs/app-install.md` before
   running either, and run `app-release` in the background with its exit code in a log.
 - A change to a file `scripts/docs-images.sh` hashes fails `make check-fast` until `make docs-images` redraws the README
   pictures in `docs/images/`; look at them before you commit.

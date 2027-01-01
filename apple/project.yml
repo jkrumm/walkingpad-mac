@@ -19,8 +19,8 @@ packages:
   basalt-swift:
     url: https://github.com/jkrumm/basalt-swift
     revision: c9974de17fab6339d5c1bfeb36ab64b3cf03bfa8
-  # Self-update from the host's /app/ feed (docs/app-install.md). scripts/tools.sh pins the same
-  # version for the release tools.
+  # Self-update from the host's /app/ feed (docs/app-install.md). scripts/sparkle-tools.sh pins the
+  # same version for the release tools.
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.11.2

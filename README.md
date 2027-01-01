@@ -28,7 +28,7 @@ The host process is the only Bluetooth client, and the app owns no database. The
 |-|-|
 | Pad | KingSmith WalkingPad P1 |
 | Host | Mac within Bluetooth range of the pad. Go 1.26 or newer to build. Tested on macOS 26, Apple Silicon. The bundle declares macOS 11 as its minimum. |
-| Menu bar app | macOS 26 (the deployment target in `apple/project.yml`). Xcode to build it. `scripts/tools.sh` pins xcodegen and the Swift linters. |
+| Menu bar app | macOS 26 (the deployment target in `apple/project.yml`). Xcode to build it. `basalt-swift-standard` pins xcodegen and SwiftLint (needs [bun](https://bun.sh)). |
 
 ## Install the host
 
