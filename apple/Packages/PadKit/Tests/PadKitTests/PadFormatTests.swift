@@ -128,22 +128,6 @@ import Testing
   }
 }
 
-@Suite struct LoginItemStateTests {
-  @Test func theToggleReadsOnWhenRegisteredOrAwaitingApproval() {
-    #expect(LoginItemState.enabled.isOn)
-    #expect(LoginItemState.requiresApproval.isOn)
-    #expect(!LoginItemState.disabled.isOn)
-    #expect(!LoginItemState.notFound.isOn)
-  }
-
-  @Test func everyStateThatIsNotPlainlyOnOrOffSaysWhy() {
-    #expect(LoginItemState.enabled.note == nil)
-    #expect(LoginItemState.disabled.note == nil)
-    #expect(LoginItemState.requiresApproval.note?.contains("Login Items") == true)
-    #expect(LoginItemState.notFound.note?.contains("Applications") == true)
-  }
-}
-
 @Suite struct HostAddressTests {
   @Test(arguments: [
     ("http://127.0.0.1:7706", "http://127.0.0.1:7706"),

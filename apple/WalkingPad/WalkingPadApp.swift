@@ -1,8 +1,10 @@
 import AppIntents
+import BasaltApp
 import PadKit
 import SwiftUI
 
-/// The menu bar item with its popover, and the Settings window. A Window scene, not the Settings
+/// The menu bar item with its popover, and the History and Settings windows; the app has a Dock icon
+/// while one of the two is open (`WindowCoordinator`). A Window scene, not the Settings
 /// scene: an accessory app cannot bring the Settings scene forward reliably (ntfy-mac's AGENTS.md).
 #if !SNAPSHOT_HARNESS
   @main
@@ -13,13 +15,16 @@ struct WalkingPadApp: App {
   var body: some Scene {
     MenuBarExtra {
       PopoverView(store: delegate.store)
+        .environment(\.windows, delegate.windows)
     } label: {
       MenuBarLabel(store: delegate.store, settings: delegate.settings)
+        .modifier(WindowOpener(windows: delegate.windows))
     }
     .menuBarExtraStyle(.window)
 
     Window("WalkingPad History", id: HistoryView.windowID) {
       HistoryView(model: delegate.history)
+        .environment(\.windows, delegate.windows)
     }
     .defaultSize(width: 560, height: 700)
     .defaultLaunchBehavior(.suppressed)
@@ -27,10 +32,22 @@ struct WalkingPadApp: App {
 
     Window("WalkingPad Settings", id: SettingsView.windowID) {
       SettingsView(model: delegate.settings)
+        .environment(\.windows, delegate.windows)
     }
     .windowResizability(.contentSize)
     .defaultLaunchBehavior(.suppressed)
     .restorationBehavior(.disabled)
+  }
+}
+
+/// Hands `openWindow`, which only a view has, to the coordinator. On the menu bar label, the one view
+/// that is there from the start.
+private struct WindowOpener: ViewModifier {
+  let windows: WindowCoordinator
+  @Environment(\.openWindow) private var openWindow
+
+  func body(content: Content) -> some View {
+    content.onAppear { windows.install(openWindow) }
   }
 }
 
@@ -40,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   let store: PadStore
   let settings: SettingsModel
   let history: HistoryStore
+  let windows = WindowCoordinator()
   private var polling: Task<Void, Never>?
   private var hotkeys: HotkeyListener?
   private var updater: AppUpdater?

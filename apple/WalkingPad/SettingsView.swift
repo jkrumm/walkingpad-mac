@@ -1,7 +1,7 @@
+import BasaltApp
 import BasaltCore
 import KeyboardShortcuts
 import PadKit
-import ServiceManagement
 import SwiftUI
 
 /// The Settings window: host connection, start speed, hotkeys, menu bar values, launch at login.
@@ -55,34 +55,12 @@ struct SettingsView: View {
         .foregroundStyle(.secondary)
       }
       Section("General") {
-        Toggle(
-          "Launch at login",
-          isOn: Binding(
-            get: { model.loginItem.isOn }, set: { model.setLaunchAtLogin($0) })
-        )
-        .accessibilityIdentifier("settings.loginItem")
-        if let note = model.loginItem.note {
-          Text(note).font(.caption).foregroundStyle(.secondary)
-        }
-        if model.loginItem == .requiresApproval {
-          Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
-            .accessibilityIdentifier("settings.loginItems.open")
-        }
-        if let error = model.loginItemError {
-          Text(error).font(.caption).foregroundStyle(Theme.Status.bad)
-        }
+        LoginItemRow(model.loginItem)
+          .accessibilityIdentifier("settings.loginItem")
       }
     }
     .formStyle(.grouped)
-    // Both: the window may appear while the app stays active, or be left open across a switch.
-    .onAppear {
-      model.refreshLoginItem()
-      model.store.retryToken()
-    }
-    .onReceive(
-      NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification),
-      perform: { _ in model.refreshLoginItem() }
-    )
+    .onAppear { model.store.retryToken() }
     .frame(width: 460)
     .fixedSize(horizontal: false, vertical: true)
   }

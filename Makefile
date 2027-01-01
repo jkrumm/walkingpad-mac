@@ -36,11 +36,10 @@ XCB_CAP       := $(if $(CI),,-jobs $(SWIFT_JOBS) IDEBuildOperationMaxNumberOfCon
 # netrc, not the Keychain: resolving Sparkle's binary download waits on a Keychain prompt nobody answers on the
 # headless mini, and holds the Apple slot until it is killed.
 XCB           := $(XCB_NICE) xcodebuild -packageAuthorizationProvider netrc $(XCB_CAP)
-# The offscreen snapshot harness compiles only with SNAPSHOT_HARNESS. CI sets it on check-apple so the harness cannot rot;
-# app-release never does. make snapshots is its own Debug build with it (own derived data, so a local check-apple build
-# stays free of the harness); PNGs land in SNAP_DIR.
-SNAP_FLAGS    := SWIFT_ACTIVE_COMPILATION_CONDITIONS='$$(inherited) SNAPSHOT_HARNESS'
-SNAP_APP      := apple/.dd-snap/Build/Products/Debug/WalkingPad.app
+# The offscreen snapshot harness is an app target of its own, WalkingPadSnapshots (apple/project.yml). CI builds it in
+# check-apple so the harness cannot rot; app-release never does. make snapshots builds it into its own derived data and
+# runs it; PNGs land in SNAP_DIR.
+SNAP_APP      := apple/.dd-snap/Build/Products/Debug/WalkingPadSnapshots.app
 SNAP_DIR      ?= apple/.snapshots
 # make app-release: the Developer ID signed and notarized menu bar app. It is built where the repo lives and kept under
 # the state dir (not in the worktree, which goes away) so make install-macbook can pull it from the mini.
@@ -98,8 +97,9 @@ check-fast: ## the lead's tier, no xcodebuild: gofmt, vet, golangci-lint, go tes
 check-apple: ## xcodegen + xcodebuild of apple/WalkingPad in the Apple slot (one Xcode job on the mini)
 	xcodegen="$$($(SWIFT_TOOL) xcodegen)" && cd apple && "$$xcodegen" generate --quiet
 	$(APPLE_SLOT) $(XCB) -project apple/WalkingPad.xcodeproj -scheme WalkingPad -configuration Debug \
-	  -destination 'platform=macOS' -derivedDataPath apple/.dd CODE_SIGNING_ALLOWED=NO \
-	  $(if $(CI),$(SNAP_FLAGS)) build
+	  -destination 'platform=macOS' -derivedDataPath apple/.dd CODE_SIGNING_ALLOWED=NO build
+	$(if $(CI),$(APPLE_SLOT) $(XCB) -project apple/WalkingPad.xcodeproj -scheme WalkingPadSnapshots -configuration Debug \
+	  -destination 'platform=macOS' -derivedDataPath apple/.dd CODE_SIGNING_ALLOWED=NO build)
 	@[ -d apple/.dd/Build/Products/Debug/$(APP_NAME).app/Contents/Resources/Metadata.appintents ] \
 	  || { echo "check-apple: the app holds no Metadata.appintents: Shortcuts and Siri would not see its actions" >&2; exit 1; }
 	$(MAKE) --no-print-directory test-views
@@ -119,11 +119,10 @@ test-swift: ## swift test of apple/Packages/PadKit (decodes contracts/fixtures)
 
 snapshots: ## draw the popover in every state and Settings, light and dark, offscreen into SNAP_DIR (SNAP_LIVE_URL adds the live host, GETs only)
 	xcodegen="$$($(SWIFT_TOOL) xcodegen)" && cd apple && "$$xcodegen" generate --quiet
-	$(APPLE_SLOT) $(XCB) -project apple/WalkingPad.xcodeproj -scheme WalkingPad -configuration Debug \
-	  -destination 'platform=macOS' -derivedDataPath apple/.dd-snap CODE_SIGNING_ALLOWED=NO \
-	  $(SNAP_FLAGS) build
+	$(APPLE_SLOT) $(XCB) -project apple/WalkingPad.xcodeproj -scheme WalkingPadSnapshots -configuration Debug \
+	  -destination 'platform=macOS' -derivedDataPath apple/.dd-snap CODE_SIGNING_ALLOWED=NO build
 	home=$$(mktemp -d) && trap 'rm -r "$$home"' EXIT && \
-	  HOME="$$home" CFFIXED_USER_HOME="$$home" $(SNAP_APP)/Contents/MacOS/WalkingPad --ui-snapshot "$(SNAP_DIR)"
+	  HOME="$$home" CFFIXED_USER_HOME="$$home" $(SNAP_APP)/Contents/MacOS/WalkingPadSnapshots --ui-snapshot "$(SNAP_DIR)"
 
 docs-images: ## redraw the README pictures into docs/images/ (holds the Apple slot); look at them before committing
 	scripts/docs-images.sh

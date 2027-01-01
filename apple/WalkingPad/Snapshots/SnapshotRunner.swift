@@ -1,6 +1,7 @@
 #if SNAPSHOT_HARNESS
   import AppKit
-  import BasaltCore
+  import BasaltApp
+  import BasaltUITesting
   import PadKit
   import SwiftUI
 
@@ -128,7 +129,7 @@
       await store.refresh()
       return SettingsModel(
         store: store, preferences: preferences, tokens: SnapshotTokens(),
-        loginItem: SnapshotLoginItem())
+        loginItem: InMemoryLoginItem(.enabled))
     }
 
     private func drawSettings(dark: Bool) async -> Int {
@@ -271,26 +272,16 @@
       _ content: AnyView, name: String, width: CGFloat, height: CGFloat? = nil, isPopover: Bool,
       dark: Bool, title: String = "WalkingPad Settings"
     ) async -> Int {
-      let framed =
-        isPopover
-        ? AnyView(
-          content.background(
-            Color(nsColor: .windowBackgroundColor),
-            in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)))
-        : content
       let renderer = SnapshotRenderer(
-        content: framed, width: width, height: height, isPopover: isPopover, dark: dark,
-        title: title)
+        content, width: width, height: height, surface: isPopover ? .popover : .window,
+        appearance: dark ? .dark : .light, title: title)
       defer { renderer.close() }
+      // Twice: a `.task` that loads something changes the layout after the first pass.
       await renderer.settle()
-      await renderer.settle(300)
+      await renderer.settle(for: .milliseconds(300))
       let file = "\(name)-\(dark ? "dark" : "light").png"
-      guard let data = renderer.png() else {
-        print("FAILED \(file): no image")
-        return 1
-      }
       do {
-        try data.write(to: output.appending(path: file))
+        try renderer.png().write(to: output.appending(path: file))
         print(file)
         return 0
       } catch {
@@ -316,11 +307,5 @@
     func read() throws -> String? { throw Refused() }
     func save(_ token: String) throws {}
     func delete() throws {}
-  }
-
-  /// Never registers the snapshot build as a login item.
-  struct SnapshotLoginItem: LoginItemControlling {
-    func state() -> LoginItemState { .enabled }
-    func setEnabled(_ enabled: Bool) throws -> LoginItemState { .enabled }
   }
 #endif

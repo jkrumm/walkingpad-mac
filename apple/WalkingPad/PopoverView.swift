@@ -1,5 +1,6 @@
 import AppKit
 import BasaltCore
+import BasaltApp
 import PadKit
 import SwiftUI
 
@@ -303,17 +304,15 @@ private struct PopoverFooter: View {
   }
 }
 
-/// Opens the Settings window and brings the accessory app forward, so the window is not left
-/// behind the frontmost app.
+/// Opens the Settings window in front of the frontmost app.
 struct SettingsButton: View {
   let label: String
   let systemImage: String
-  @Environment(\.openWindow) private var openWindow
+  @Environment(\.windows) private var windows
 
   var body: some View {
     Button {
-      openWindow(id: SettingsView.windowID)
-      NSApplication.shared.activate()
+      windows?.open(id: SettingsView.windowID)
     } label: {
       Label(label, systemImage: systemImage)
     }

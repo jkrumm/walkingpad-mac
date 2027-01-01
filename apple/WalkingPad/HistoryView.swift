@@ -1,6 +1,7 @@
 import AppKit
 import BasaltCore
 import Charts
+import BasaltApp
 import PadKit
 import SwiftUI
 
@@ -329,14 +330,13 @@ private struct SessionRow: View {
   }
 }
 
-/// Opens the History window and brings the accessory app forward.
+/// Opens the History window in front of the frontmost app.
 struct HistoryButton: View {
-  @Environment(\.openWindow) private var openWindow
+  @Environment(\.windows) private var windows
 
   var body: some View {
     Button {
-      openWindow(id: HistoryView.windowID)
-      NSApplication.shared.activate()
+      windows?.open(id: HistoryView.windowID)
     } label: {
       Label("History", systemImage: "chart.bar.xaxis")
     }

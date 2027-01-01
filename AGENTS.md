@@ -111,7 +111,7 @@ scripts/                                 # Info.plist.tmpl, build-app-bundle.sh,
 contracts/fixtures/                      # golden API responses, written by internal/api/contract_test.go
 apple/project.yml                        # XcodeGen spec of the Swift menu bar app (the .xcodeproj is generated)
 apple/WalkingPad/                        # the app target: menu bar item, popover, Settings and History windows, hotkeys
-apple/WalkingPad/Snapshots/              # the offscreen snapshot harness (SNAPSHOT_HARNESS builds only)
+apple/WalkingPad/Snapshots/              # the snapshot scenarios (WalkingPadSnapshots and the view tests only)
 apple/WalkingPadViewTests/               # the views in offscreen windows: names, identifiers, History's place
 apple/Packages/PadKit/                   # API models, HTTP client, PadStore (polling, state, commands), HistoryStore; no UI code
 ```

@@ -6,8 +6,10 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
   shape changes in Go first: edit `internal/api/types.go`, run `make contracts`, commit the
   fixtures, then make PadKit's models decode them. Never hand-write a shape a fixture defines; a
   new fixture also needs its model in `ContractTests.shapes`, or `swift test` fails.
-- Colors and radii come from basalt-swift (`Theme`, product `BasaltCore`, pinned by revision in `apple/project.yml`); its
-  rules are `rules/apple-ui.md` in that repo. The accent is the asset catalog's `AccentColor`, which yields to the color
+- basalt-swift is pinned by revision in `apple/project.yml`. Colors and radii are its `Theme` (product `BasaltCore`);
+  login item, windows and Keychain are `BasaltApp`; the offscreen renderer is `BasaltUITesting`, linked by the snapshot and
+  test targets only. PadKit stays free of it; a gap is filed on basalt-swift, never copied here. Its rules are
+  `rules/apple-ui.md` in that repo. The accent is the asset catalog's `AccentColor`, which yields to the color
   picked in macOS: never `Theme.Accent`, and no `.tint` on a scene or view (Stop's red is the one).
 - Never send `POST /start`, `/stop`, `/speed` or `/pref/*` to the live host from a test or a
   proof: the belt is a physical machine with a person on it. GETs against `http://127.0.0.1:7706`
@@ -44,12 +46,14 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
 - Shortcuts, Spotlight and Siri: `WalkingPad/Intents.swift` only calls PadKit `WalkActions`, which holds the rules
   (Start and speed act on a fresh `/status`, Stop sends without one). `AppDelegate.init` hands it to
   `AppDependencyManager` after the saved host is configured. `make check-apple` fails without `Metadata.appintents`.
-- Settings is a `Window` scene, never the `Settings` scene (an accessory app cannot bring it forward).
+- Settings is a `Window` scene, never the `Settings` scene (an accessory app cannot bring it forward). Settings and History
+  open through `WindowCoordinator` (`\.windows` in the environment, never `openWindow` from a view): the app has a Dock
+  icon and a Cmd-Tab entry while one is open and is a menu bar app again after the last closes. The popover does not count.
   The host URL and start speed live in UserDefaults (`-hostURL <url>` overrides the URL for one run),
-  the token in the Keychain. PadKit `HostAccess` owns the token rule: an unreadable one is read again on the first
+  the token in the Keychain (`KeychainTokenStore`: its service and account never change, a test pins them). PadKit `HostAccess` owns the token rule: an unreadable one is read again on the first
   401, when the popover or Settings opens and on Connect, never by polling, and is never deleted. Hotkeys are KeyboardShortcuts, pinned exactly in `apple/project.yml`.
-- Launch at login is never a disabled toggle: `SMAppService.mainApp` reports `notFound` for an app that has not
-  registered yet, so the toggle always tries `register()` and shows the result or the error (`LoginItemState` in PadKit).
+- Launch at login is `BasaltApp`'s `LoginItemRow`, its states and texts included; tests and snapshots hand it
+  `InMemoryLoginItem`.
 - KeyboardShortcuts writes a Name's `initial:` shortcut into UserDefaults on first read, so changing a default reaches no
   existing install: a default change needs its own one-time migration (PadKit, with a test) that resets only a stored
   shortcut still equal to the previous default. KeyboardShortcuts drops a
@@ -65,10 +69,11 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
   running either, and run `app-release` in the background with its exit code in a log.
 - A change to a file `scripts/docs-images.sh` hashes fails `make check-fast` until `make docs-images` redraws the README
   pictures in `docs/images/`; look at them before you commit.
-- `make snapshots` builds the app with `SNAPSHOT_HARNESS` (own derived data `apple/.dd-snap`) and draws
+- `make snapshots` builds the `WalkingPadSnapshots` target (the app's sources with `SNAPSHOT_HARNESS`, its own bundle id,
+  own derived data `apple/.dd-snap`) and draws
   the popover in every `PadPhase`, Settings and the History window (`history-*`), light and dark, offscreen
   against an in-memory host into `apple/.snapshots/` (`SNAP_DIR` overrides). `SNAP_LIVE_URL=http://127.0.0.1:7706`
   adds `popover-live-*` and `history-live-*` from the running host (GET only) and prints its state;
   `SNAP_LIVE_NOW=YYYY-MM-DD` sets History's "today" when the host's walks are old. Temp HOME, no Keychain,
   no login item, no network otherwise. Look at the PNGs after a UI change; there is no golden file.
-  Prominent buttons and toggles draw greyed: an offscreen window of an accessory app is never active.
+  An offscreen window of an accessory app is never active, so a control can draw greyed.
