@@ -55,6 +55,8 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
   the first setup of a MacBook only, never per build. `Updater.swift` restarts the app only when `PadStore.canRelaunch()`.
   Sparkle is pinned twice, `apple/project.yml` and `scripts/tools.sh`; its `Autoupdate` is signed like every nested binary. `app-release` holds the Apple slot and notarization can queue for hours: read `docs/app-install.md` before
   running either, and run `app-release` in the background with its exit code in a log.
+- A change to a file `scripts/docs-images.sh` hashes fails `make check-fast` until `make docs-images` redraws the README
+  pictures in `docs/images/`; look at them before you commit.
 - `make snapshots` builds the app with `SNAPSHOT_HARNESS` (own derived data `apple/.dd-snap`) and draws
   the popover in every `PadPhase`, Settings and the History window (`history-*`), light and dark, offscreen
   against an in-memory host into `apple/.snapshots/` (`SNAP_DIR` overrides). `SNAP_LIVE_URL=http://127.0.0.1:7706`

@@ -17,9 +17,10 @@ struct TotalsSection: View {
 
 struct TotalsRow: View {
   let totals: WalkTotals
+  var spacing: CGFloat = 14
 
   var body: some View {
-    Grid(alignment: .leading, horizontalSpacing: 14) {
+    Grid(alignment: .leading, horizontalSpacing: spacing) {
       GridRow {
         figure(PadFormat.duration(totals.durationS), "Time")
         figure(PadFormat.distance(totals.distanceM), "Distance")
@@ -52,7 +53,8 @@ struct TodaySection: View {
           .frame(width: 38, height: 38)
           .help(
             "\(PadFormat.distance(totals.distanceM)) of \(PadFormat.distance(Self.distanceGoalM))")
-        TotalsRow(totals: totals)
+        // 10 pt: beside the ring, a long day's four figures do not fit the popover with more.
+        TotalsRow(totals: totals, spacing: 10)
       }
     }
   }

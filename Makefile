@@ -86,6 +86,7 @@ check-fast: ## the lead's tier, no xcodebuild: gofmt, vet, golangci-lint, go tes
 	@unformatted=$$(gofmt -l $$(git ls-files '*.go')); \
 	  if [ -n "$$unformatted" ]; then echo "gofmt: files need formatting:"; echo "$$unformatted"; exit 1; fi
 	go vet ./...
+	scripts/docs-images.sh --check
 	$(MAKE) --no-print-directory lint
 	$(MAKE) --no-print-directory test
 	$(MAKE) --no-print-directory lint-swift
@@ -114,6 +115,9 @@ snapshots: ## draw the popover in every state and Settings, light and dark, offs
 	  $(SNAP_FLAGS) build
 	home=$$(mktemp -d) && trap 'rm -r "$$home"' EXIT && \
 	  HOME="$$home" CFFIXED_USER_HOME="$$home" $(SNAP_APP)/Contents/MacOS/WalkingPad --ui-snapshot "$(SNAP_DIR)"
+
+docs-images: ## redraw the README pictures into docs/images/ (holds the Apple slot); look at them before committing
+	scripts/docs-images.sh
 
 app-release: ## Release build of the menu bar app, Developer ID signed, notarized and stapled into CLIENT_APP (NOTARIZE=0 signs only)
 	cd apple && "$$(../$(TOOLS) xcodegen)" generate --quiet

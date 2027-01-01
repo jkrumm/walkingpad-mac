@@ -117,19 +117,21 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $(walkingpad 
 
 ### Menu bar app
 
-- **Menu bar:** speed, time and distance while the belt moves.
-- **Popover:** belt state, speed up and down, start or stop, this walk and today's totals. Links to History and Settings.
-- **Settings:** host URL and token (token in the Keychain), start speed (also saved on the pad), and the three global hotkeys: start or stop, faster, slower.
+- **Menu bar:** speed, time, distance and steps while the belt moves; today's distance and steps while it stands. Settings picks which of them show.
+- **Popover:** belt state, speed up and down or one of five presets, start or stop, this walk and today's totals, also while the belt stands. Buttons for History, Settings and Quit.
+- **Settings:** host URL and token (token in the Keychain), start speed (also saved on the pad), the three global hotkeys (start or stop, faster, slower), the menu bar values and launch at login.
 - **Shortcuts, Spotlight and Siri:** four actions. Start Walk (speed optional, else the start speed) asks you to confirm the speed every time. Stop Walk stops at once, never asks and works on a locked Mac. Set Walking Speed changes a walking belt. Get Today's Walk returns distance, time and steps. Start and speed need an unlocked Mac, and a speed outside 0.5 to 6.0 km/h is refused.
 - **History:** totals for the week and the month, distance per day for 30 or 90 days, and the walks of each day.
 
 ![Popover while walking](docs/images/popover-active-light.png)
 
+![Popover on a long walk](docs/images/popover-long-light.png)
+
 ![History, 30 days](docs/images/history-30-light.png)
 
 ![Settings](docs/images/settings-light.png)
 
-These screenshots come from `make snapshots`, which draws every state against an in-memory host.
+These screenshots come from `make docs-images`, which draws them against an in-memory host.
 
 ### CLI
 
@@ -199,6 +201,7 @@ make check-fast   # gofmt, vet, golangci-lint, Go tests, Swift lint and tests; n
 make check        # check-fast plus the Xcode build of the app (CI runs this)
 make test         # script tests and Go race tests
 make snapshots    # draw the popover, Settings and History in every state, light and dark
+make docs-images  # redraw the README screenshots after a UI change
 make contracts    # rewrite contracts/fixtures after an intended API change
 make logs         # bounded tail of the daemon logs; no follow mode
 make fmt          # gofmt, go mod tidy, swift format

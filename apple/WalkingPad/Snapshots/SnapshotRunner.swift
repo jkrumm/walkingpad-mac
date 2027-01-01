@@ -67,6 +67,11 @@
         name: "active",
         answer: .json(
           SnapshotStatus.walking("active", speed: 4.5, durationS: 1564, distanceM: 1890))),
+      // A long walk: the widest values the popover has to hold.
+      Scenario(
+        name: "long",
+        answer: .json(
+          SnapshotStatus.walking("active", speed: 4.5, durationS: 7960, distanceM: 9800))),
       Scenario(
         name: "stopping",
         answer: .json(
