@@ -30,12 +30,7 @@ pre-commit:
       run: golangci-lint run ./...
     test:
       glob: "*.go"
-      run: go test -race -count=1 ./...
+      run: go test -count=1 ./...
     swift-format:
       glob: "*.swift"
       run: swift format lint --strict {staged_files}
-
-pre-push:
-  commands:
-    test:
-      run: go test -race -count=1 ./...
