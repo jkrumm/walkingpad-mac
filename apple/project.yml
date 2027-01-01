@@ -18,7 +18,7 @@ packages:
   # Colors and radii (Theme). BasaltCore only: the theme without the chart page.
   basalt-swift:
     url: https://github.com/jkrumm/basalt-swift
-    revision: bae4538c6f5229ad363fea2faa96694da0d09e4e
+    revision: a09ce6f9b8d165f6e72ba80903b61cec255d631c
   # Self-update from the host's /app/ feed (docs/app-install.md). scripts/tools.sh pins the same
   # version for the release tools.
   Sparkle:
