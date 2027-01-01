@@ -1,4 +1,5 @@
 import AppKit
+import BasaltCore
 import Charts
 import PadKit
 import SwiftUI
@@ -134,7 +135,7 @@ private struct PeriodCard: View {
     }
     .padding(14)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Theme.Radius.floating))
   }
 
   private var walks: String {
@@ -213,7 +214,7 @@ private struct SessionList: View {
             .disabled(model.isLoadingMore)
           if model.isLoadingMore { ProgressView().controlSize(.small) }
           if let error = model.moreError {
-            Text(error).font(.caption).foregroundStyle(.red)
+            Text(error).font(.caption).foregroundStyle(Theme.Status.bad)
           }
         }
       }
@@ -273,7 +274,9 @@ private struct SessionRow: View {
       .monospacedDigit()
       .padding(.horizontal, 10)
       .padding(.vertical, 7)
-      .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+      .background(
+        .quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: Theme.Radius.control)
+      )
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)

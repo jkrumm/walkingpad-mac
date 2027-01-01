@@ -1,4 +1,5 @@
 import AppKit
+import BasaltCore
 import PadKit
 import SwiftUI
 
@@ -165,7 +166,7 @@ private struct ControlPanel: View {
         Label("Stop", systemImage: "stop.fill").frame(maxWidth: .infinity)
       }
       .buttonStyle(.borderedProminent)
-      .tint(.red)
+      .tint(Theme.Status.bad)
       .keyboardShortcut(.space, modifiers: [])
     } else if store.phase == .stopping {
       progress("Stopping")
@@ -204,7 +205,7 @@ private struct CommandError: View {
     if let error = store.commandError {
       Label(error, systemImage: "exclamationmark.triangle.fill")
         .font(.caption)
-        .foregroundStyle(.red)
+        .foregroundStyle(Theme.Status.bad)
         .fixedSize(horizontal: false, vertical: true)
     }
   }

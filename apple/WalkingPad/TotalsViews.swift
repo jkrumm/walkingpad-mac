@@ -1,3 +1,4 @@
+import BasaltCore
 import PadKit
 import SwiftUI
 
@@ -65,7 +66,7 @@ struct ProgressRing: View {
       Circle().stroke(.quaternary, lineWidth: 6)
       Circle()
         .trim(from: 0, to: min(max(progress, 0), 1))
-        .stroke(.green, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+        .stroke(Theme.Status.good, style: StrokeStyle(lineWidth: 6, lineCap: .round))
         .rotationEffect(.degrees(-90))
     }
     .padding(3)

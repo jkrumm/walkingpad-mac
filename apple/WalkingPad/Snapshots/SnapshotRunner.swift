@@ -1,5 +1,6 @@
 #if SNAPSHOT_HARNESS
   import AppKit
+  import BasaltCore
   import PadKit
   import SwiftUI
 
@@ -288,7 +289,7 @@
         ? AnyView(
           content.background(
             Color(nsColor: .windowBackgroundColor),
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous)))
+            in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)))
         : content
       let renderer = SnapshotRenderer(
         content: framed, width: width, height: height, isPopover: isPopover, dark: dark,

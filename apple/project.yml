@@ -15,6 +15,10 @@ packages:
   KeyboardShortcuts:
     url: https://github.com/sindresorhus/KeyboardShortcuts
     exactVersion: 3.1.0
+  # Colors and radii (Theme). BasaltCore only: the theme without the chart page.
+  basalt-swift:
+    url: https://github.com/jkrumm/basalt-swift
+    revision: bae4538c6f5229ad363fea2faa96694da0d09e4e
   # Self-update from the host's /app/ feed (docs/app-install.md). scripts/tools.sh pins the same
   # version for the release tools.
   Sparkle:
@@ -41,6 +45,8 @@ targets:
     sources: [WalkingPad]
     dependencies:
       - package: PadKit
+      - package: basalt-swift
+        product: BasaltCore
       - package: KeyboardShortcuts
       - package: Sparkle
     # Keys Xcode cannot generate from build settings; xcodegen writes this file (gitignored).
@@ -65,3 +71,5 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.healthcare-fitness
         # The walker mark: apple/branding/AppIcon.icns split into the sizes of this asset catalog.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # The app's accent while macOS is set to Multicolor; a color picked in System Settings wins.
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor

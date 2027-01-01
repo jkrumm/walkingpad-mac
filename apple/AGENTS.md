@@ -6,6 +6,9 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
   shape changes in Go first: edit `internal/api/types.go`, run `make contracts`, commit the
   fixtures, then make PadKit's models decode them. Never hand-write a shape a fixture defines; a
   new fixture also needs its model in `ContractTests.shapes`, or `swift test` fails.
+- Colors and radii come from basalt-swift (`Theme`, product `BasaltCore`, pinned by revision in `apple/project.yml`); its
+  rules are `rules/apple-ui.md` in that repo. The accent is the asset catalog's `AccentColor`, which yields to the color
+  picked in macOS: never `Theme.Accent`, and no `.tint` on a scene or view (Stop's red is the one).
 - Never send `POST /start`, `/stop`, `/speed` or `/pref/*` to the live host from a test or a
   proof: the belt is a physical machine with a person on it. GETs against `http://127.0.0.1:7706`
   are fine (`make test-live`).

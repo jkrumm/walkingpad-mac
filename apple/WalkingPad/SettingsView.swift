@@ -1,3 +1,4 @@
+import BasaltCore
 import KeyboardShortcuts
 import PadKit
 import ServiceManagement
@@ -65,7 +66,7 @@ struct SettingsView: View {
           Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
         }
         if let error = model.loginItemError {
-          Text(error).font(.caption).foregroundStyle(.red)
+          Text(error).font(.caption).foregroundStyle(Theme.Status.bad)
         }
       }
     }
@@ -121,7 +122,7 @@ private struct HotkeySection: View {
             verbatim: "\(shortcut) could not be registered: another app probably holds it. "
               + "Record a different shortcut."
           )
-          .font(.caption).foregroundStyle(.red)
+          .font(.caption).foregroundStyle(Theme.Status.bad)
         }
       }
       HStack {
@@ -168,7 +169,7 @@ private struct HostSection: View {
           .keyboardShortcut(.defaultAction)
       }
       if let error = model.connectError ?? model.access.readError {
-        Text(error).font(.caption).foregroundStyle(.red)
+        Text(error).font(.caption).foregroundStyle(Theme.Status.bad)
       }
     } header: {
       Text("Host")
