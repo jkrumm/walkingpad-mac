@@ -61,12 +61,7 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
   listener and skips it). The menu bar title's values are `MenuBarValues` (PadKit, UserDefaults `menuBarValues`).
 - The app icon is `apple/branding/AppIcon.icns` split into `apple/WalkingPad/Assets.xcassets/AppIcon.appiconset`
   (`iconutil -c iconset`); never redraw the mark.
-- **Release and update:** `make app-release` signs (Developer ID), notarizes and staples the app with the shared
-  `basalt-mac-release` (`apple/release.json`; a missing feature is filed on basalt-config); `make app-publish` (run by
-  `make deploy` when `apple/` changed, markdown aside) puts it into the feed the installed app updates itself from. `make install-macbook` is
-  the first setup of a MacBook only, never per build. `Updater.swift` restarts the app only when `PadStore.canRelaunch()`.
-  Sparkle is pinned twice, `apple/project.yml` and `scripts/sparkle-tools.sh`; its `Autoupdate` is signed like every nested binary. `app-release` holds the Apple slot and notarization can queue for hours: read `docs/app-install.md` before
-  running either, and run `app-release` in the background with its exit code in a log.
+- **Release and update:** `make app-release` and `make app-publish` are detailed in `docs/app-install.md`: read it before running either. `app-release` holds the Apple slot and notarization can queue for hours. A missing `basalt-mac-release` feature is filed on basalt-config. `make install-macbook` is a MacBook's first setup only, never per build. `Updater.swift` restarts the app only when `PadStore.canRelaunch()`. Sparkle is pinned twice, `apple/project.yml` and `scripts/sparkle-tools.sh`; its `Autoupdate` is signed like every nested binary.
 - A change to a file `scripts/docs-images.sh` hashes fails `make check-fast` until `make docs-images` redraws the README
   pictures in `docs/images/`; look at them before you commit.
 - `make snapshots` builds the `WalkingPadSnapshots` target (the app's sources with `SNAPSHOT_HARNESS`, its own bundle id,
