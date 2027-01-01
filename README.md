@@ -62,7 +62,7 @@ The app is built, signed and notarized on the mini. A MacBook is set up once, an
 make app-release      # Release build, Developer ID, notarized, stapled
 make app-release-resume ID=<id>  # after a notarization timeout: same bundle, same submission
 make install-macbook  # first setup only
-make app-publish      # release into the update feed; make deploy runs it when apple/ changed
+make app-publish      # release into the update feed; make deploy runs it when apple/ changed (markdown aside)
 ```
 
 `make app-release` holds the Apple build slot. Notarization can queue for up to 40 minutes, so run it in the background and read its log. `make install-macbook` runs on the mini. After you approve a dialog, it copies the bundle to `~/Applications/WalkingPad.app` on the MacBook, checks the signature, sets the host URL and token if they are missing, and opens the app. The app then checks the host for a new build at launch and hourly, and restarts into it while the belt is standing. The full procedure and its failure modes are in [docs/app-install.md](docs/app-install.md).

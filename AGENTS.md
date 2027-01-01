@@ -54,7 +54,7 @@ The CI `select` job skips `check` when a push changes only what `basalt-changed.
 
 `make deploy` (or its alias `make up`) is the one command after every daemon
 change: it builds, swaps `/Applications/WalkingPad.app`, kickstarts the
-LaunchAgent and prints the live `/health` version. It sends no command to the belt. When `apple/` differs from the app's
+LaunchAgent and prints the live `/health` version. It sends no command to the belt. When `apple/`, markdown aside, differs from the app's
 update feed it then runs `make app-publish` (release build, notarization, appcast; holds the Apple slot), and the installed
 MacBook app takes that build by itself (`docs/app-install.md`).
 

@@ -16,7 +16,7 @@ code in a log. The submission id is printed before the wait; after a timeout `ma
 same submission and staples, without a build or a new signature.
 ## Updates
 
-A built app reaches an installed MacBook by itself. `make deploy` runs `make app-publish` when `apple/` differs from what
+A built app reaches an installed MacBook by itself. `make deploy` runs `make app-publish` when `apple/`, markdown files aside, differs from what
 the feed holds (`scripts/app-publish-due.sh`): `app-release`, `verify-app`, then `scripts/publish-app.sh` writes the zip and a
 signed `appcast.xml` into `~/.local/state/walkingpad/client/feed`. The host serves those two under `GET /app/` behind the
 remote token (`docs/protocol.md` section 8), so nothing is published outside the tailnet.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Exit 0 when `make deploy` should publish the menu bar app: apple/ differs from what the update feed holds. A machine
-# without the update key never publishes.
+# Exit 0 when `make deploy` should publish the menu bar app: apple/, markdown aside, differs from the tree the update
+# feed records. A machine without the update key never publishes.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,8 +11,17 @@ if [[ ! -r "$key" ]]; then
   echo "app update    : skipped, no update key on this machine"
   exit 1
 fi
-if [[ "$(git -C "$root" rev-parse HEAD:apple)" == "$(cat "$feed/source" 2>/dev/null || true)" ]]; then
-  echo "app update    : the feed already holds this app"
-  exit 1
+if [[ ! -e "$feed/source" ]]; then
+  echo "app update    : the feed records no app, publishing"
+  exit 0
 fi
-echo "app update    : apple/ changed, publishing"
+rc=0
+git -C "$root" diff --quiet "$(cat "$feed/source")" HEAD:apple -- . ':(exclude)*.md' || rc=$?
+case "$rc" in
+  0)
+    echo "app update    : the feed already holds this app"
+    exit 1
+    ;;
+  1) echo "app update    : apple/ changed, publishing" ;;
+  *) echo "app update    : could not compare with the feed's recorded tree (git exit $rc), publishing" ;;
+esac
