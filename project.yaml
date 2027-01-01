@@ -15,6 +15,10 @@ checks: # a lead runs check-fast (Go, Swift lint, swift test); hosted macOS CI r
   ci: true
 lanes:
   apple: 1 # one Xcode row at a time: xcodebuild runs on the one mini behind the shared Apple slot (dotfiles docs/apple-signing.md)
+steps: # the step image's bun, pinned as the other repos pin it: a step that names one may run off the mini (no step here runs bun)
+  check-fast: { make: check-fast, needs: [git], bun: "1.5.0" } # gofmt lists the tracked .go files with git ls-files
+  test: { make: test, needs: [git], bun: "1.5.0" } # scripts/test-app-publish-due.sh reads git
+  test-swift: { make: test-swift, bun: "1.5.0" }
 signals:
   github:
     author: jkrumm # the owner's new issues come in
