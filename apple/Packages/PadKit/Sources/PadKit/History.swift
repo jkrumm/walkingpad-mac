@@ -113,19 +113,35 @@ public final class HistoryStore {
   public private(set) var canLoadMore = false
   public private(set) var isLoadingMore = false
   public private(set) var moreError: String?
-  public var range: HistoryRange = .days30
+  /// How far back the chart looks; kept across starts.
+  public var range: HistoryRange {
+    didSet { defaults.set(range.rawValue, forKey: Self.rangeKey) }
+  }
+  /// The walk whose detail is open. Held here, and as a whole: the window may be closed and
+  /// opened again, and an older walk is not in the first page.
+  public var selected: Session?
+  /// How far the list is scrolled, so a window opened again starts at the same place.
+  @ObservationIgnored public var listOffset: Double = 0
+
+  private static let rangeKey = "historyRange"
+  /// The most walks the host gives in one answer.
+  private static let hostLimit = 500
 
   @ObservationIgnored private let client: @MainActor () -> PadClient?
+  @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private let calendar: Calendar
   @ObservationIgnored private let now: @Sendable () -> Date
   @ObservationIgnored private let pageSize: Int
   @ObservationIgnored private var generation = 0
 
   public init(
-    client: @escaping @MainActor () -> PadClient?, calendar: Calendar = .current,
+    client: @escaping @MainActor () -> PadClient?, defaults: UserDefaults,
+    calendar: Calendar = .current,
     pageSize: Int = 50, now: @escaping @Sendable () -> Date = { Date() }
   ) {
     self.client = client
+    self.defaults = defaults
+    range = HistoryRange(rawValue: defaults.integer(forKey: Self.rangeKey)) ?? .days30
     self.calendar = calendar
     self.pageSize = pageSize
     self.now = now
@@ -152,7 +168,8 @@ public final class HistoryStore {
     HistoryDates.daysAgo(day, now: now(), calendar: calendar)
   }
 
-  /// Loads everything again; the data on screen stays until the new answers are in.
+  /// Loads everything again, as many walks as are on screen (at least a page); the data there
+  /// stays until the new answers are in.
   public func reload() async {
     guard let client = client() else {
       clear()
@@ -164,7 +181,7 @@ public final class HistoryStore {
     load = .loading
     let window = HistoryDates.window(
       days: HistoryRange.allCases.map(\.days).max() ?? 90, now: now(), calendar: calendar)
-    let limit = pageSize
+    let limit = min(max(pageSize, sessions.count), Self.hostLimit)
     do {
       async let week = client.summary(period: .week)
       async let month = client.summary(period: .month)
@@ -176,6 +193,7 @@ public final class HistoryStore {
       self.month = answers.1
       self.days = answers.2.days
       self.sessions = answers.3
+      if let fresh = answers.3.first(where: { $0.uuid == selected?.uuid }) { selected = fresh }
       canLoadMore = answers.3.count == limit
       moreError = nil
       load = .loaded

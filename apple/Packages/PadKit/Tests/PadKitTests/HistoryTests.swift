@@ -55,6 +55,51 @@ final class HistoryHost: HTTPTransport, Sendable {
   }
 }
 
+/// A host with `count` closed walks, newest first, that honours `limit` and `before`.
+final class PagedHost: HTTPTransport, Sendable {
+  private let count: Int
+  private let asked = Mutex<[Int]>([])
+
+  init(count: Int) { self.count = count }
+
+  /// The `limit` of every `/sessions` request.
+  var limits: [Int] { asked.withLock { $0 } }
+
+  private func started(_ index: Int) -> Date {
+    HistoryClock.now.addingTimeInterval(Double(-3600 * (index + 1)))
+  }
+
+  func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+    let url = try #require(request.url)
+    let response = try #require(
+      HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil))
+    switch url.path(percentEncoded: false) {
+    case "/sessions": return (Data(page(url).utf8), response)
+    case "/summary/days": return (try Fixtures.data("summary-days"), response)
+    default: return (try Fixtures.data("summary-all"), response)
+    }
+  }
+
+  private func page(_ url: URL) -> String {
+    let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    let limit = query.first { $0.name == "limit" }?.value.flatMap { Int($0) } ?? 50
+    asked.withLock { $0.append(limit) }
+    let before = query.first { $0.name == "before" }?.value
+    let items = (0..<count)
+      .filter { index in before.map { WireCoding.formatDate(started(index)) < $0 } ?? true }
+      .prefix(limit)
+      .map { index in
+        let start = WireCoding.formatDate(started(index))
+        return """
+          {"uuid":"walk-\(index)","started_at":"\(start)","ended_at":"\(start)","duration_s":600,\
+          "distance_m":1000,"steps":1500,"avg_speed_kmh":4,"max_speed_kmh":5,"kcal":50,\
+          "pause_count":0,"synced_at":null}
+          """
+      }
+    return #"{"sessions":[\#(items.joined(separator: ","))]}"#
+  }
+}
+
 enum HistoryClock {
   static let utc: Calendar = {
     var calendar = Calendar(identifier: .gregorian)
@@ -77,10 +122,62 @@ enum HistoryClock {
     "/sessions": "sessions-empty", "/summary": "summary-all", "/summary/days": "summary-days-empty",
   ]
 
+  /// An empty UserDefaults of its own, never the user's.
+  private static func emptyDefaults() -> UserDefaults {
+    let name = "walkingpad-tests-\(UUID().uuidString)"
+    guard let defaults = UserDefaults(suiteName: name) else { fatalError("no suite \(name)") }
+    defaults.removePersistentDomain(forName: name)
+    return defaults
+  }
+
+  @Test func anOpenWalkFromTheSecondPageAndBothPagesSurviveAReload() async throws {
+    let host = PagedHost(count: 7)
+    let client = PadClient(baseURL: Self.base, transport: host)
+    let history = HistoryStore(
+      client: { client }, defaults: Self.emptyDefaults(), calendar: Self.utc, pageSize: 3,
+      now: { HistoryClock.now })
+    await history.reload()
+    await history.loadMore()
+    #expect(history.sessions.count == 6)
+    let older = try #require(history.sessions.last)
+    history.selected = older
+    await history.reload()
+    #expect(history.sessions.count == 6)
+    #expect(history.sessions.last == older)
+    #expect(history.selected == older)
+    #expect(history.canLoadMore)
+    #expect(host.limits.last == 6)
+  }
+
+  @Test func aReloadNeverAsksForMoreThanTheHostGives() async {
+    let host = PagedHost(count: 600)
+    let client = PadClient(baseURL: Self.base, transport: host)
+    let history = HistoryStore(
+      client: { client }, defaults: Self.emptyDefaults(), calendar: Self.utc, pageSize: 300,
+      now: { HistoryClock.now })
+    await history.reload()
+    await history.loadMore()
+    #expect(history.sessions.count == 600)
+    await history.reload()
+    #expect(host.limits.last == 500)
+    #expect(history.canLoadMore)
+  }
+
+  @Test func theRangeIsReadBack() {
+    let defaults = Self.emptyDefaults()
+    let first = HistoryStore(client: { nil }, defaults: defaults)
+    #expect(first.range == .days30)
+    first.range = .days90
+    #expect(HistoryStore(client: { nil }, defaults: defaults).range == .days90)
+    defaults.set(7, forKey: "historyRange")
+    #expect(HistoryStore(client: { nil }, defaults: defaults).range == .days30)
+  }
+
   private func store(_ host: HistoryHost, pageSize: Int = 50) -> HistoryStore {
     let client = PadClient(baseURL: Self.base, transport: host)
     return HistoryStore(
-      client: { client }, calendar: Self.utc, pageSize: pageSize, now: { HistoryClock.now })
+      client: { client }, defaults: Self.emptyDefaults(), calendar: Self.utc, pageSize: pageSize,
+      now: { HistoryClock.now })
   }
 
   @Test func reloadLoadsTotalsDaysAndSessions() async {
@@ -134,7 +231,9 @@ enum HistoryClock {
   }
 
   @Test func noHostIsAFailureThatPointsToSettings() async {
-    let history = HistoryStore(client: { nil }, calendar: Self.utc, now: { HistoryClock.now })
+    let history = HistoryStore(
+      client: { nil }, defaults: Self.emptyDefaults(), calendar: Self.utc, now: { HistoryClock.now }
+    )
     await history.reload()
     guard case .failed(let reason) = history.load else {
       Issue.record("expected a failure")

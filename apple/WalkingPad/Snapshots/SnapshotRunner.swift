@@ -4,33 +4,6 @@
   import PadKit
   import SwiftUI
 
-  /// The entry point of the snapshot build: `WalkingPad --ui-snapshot <dir>` draws the popover in
-  /// every state, the Settings window and the History window, light and dark, and exits 0, or 1 when an image failed.
-  /// `SNAP_LIVE_URL` adds the popover against a running host (GET /status only).
-  @main
-  enum SnapshotEntry {
-    static func main() {
-      let arguments = CommandLine.arguments
-      guard let flag = arguments.firstIndex(of: "--ui-snapshot") else {
-        WalkingPadApp.main()
-        return
-      }
-      let next = arguments.index(after: flag)
-      let output = URL(
-        fileURLWithPath: next < arguments.endIndex ? arguments[next] : "apple/.snapshots",
-        isDirectory: true)
-      MainActor.assumeIsolated {
-        let application = NSApplication.shared
-        application.setActivationPolicy(.accessory)
-        Task { @MainActor in
-          let failures = await SnapshotRunner(output: output).run()
-          exit(failures == 0 ? 0 : 1)
-        }
-        application.run()
-      }
-    }
-  }
-
   extension SnapshotRunner {
     /// One popover state: what the stub host answers, and whether a Start is in flight.
     struct Scenario {
@@ -141,10 +114,11 @@
       return store
     }
 
-    private func drawSettings(dark: Bool) async -> Int {
+    /// The Settings window's model against a standing pad, nil when it cannot be built.
+    func settingsModel() async -> SettingsModel? {
       guard let base = Self.base,
         let defaults = UserDefaults(suiteName: "walkingpad-snapshot-\(UUID().uuidString)")
-      else { return 1 }
+      else { return nil }
       let preferences = HostPreferences(defaults: defaults)
       preferences.hostURL = base.absoluteString
       preferences.startSpeed = 3.5
@@ -152,9 +126,13 @@
         client: PadClient(
           baseURL: base, transport: SnapshotHost(status: .json(SnapshotStatus.standby))))
       await store.refresh()
-      let model = SettingsModel(
+      return SettingsModel(
         store: store, preferences: preferences, tokens: SnapshotTokens(),
         loginItem: SnapshotLoginItem())
+    }
+
+    private func drawSettings(dark: Bool) async -> Int {
+      guard let model = await settingsModel() else { return 1 }
       return await draw(
         AnyView(SettingsView(model: model, checksHotkeys: false)), name: "settings", width: 460,
         isPopover: false,
@@ -169,7 +147,7 @@
       var range = HistoryRange.days30
     }
 
-    private func historyScenarios() -> [HistoryScenario] {
+    func historyScenarios() -> [HistoryScenario] {
       let busy = SnapshotHistory()
       // The last walk is older than the 90 days of the chart: walks exist, the chart is empty.
       let quiet = SnapshotHistory(quietDays: 120)
@@ -191,15 +169,18 @@
       ]
     }
 
-    private func historyStore(
+    func historyStore(
       _ scenario: HistoryScenario, extraRoutes: [String: SnapshotHost.Answer] = [:]
     ) async -> HistoryStore? {
       guard let base = Self.base else { return nil }
       let host = SnapshotHost(
         status: scenario.answer, routes: scenario.routes.merging(extraRoutes) { $1 })
       let client = PadClient(baseURL: base, transport: host)
+      guard let defaults = UserDefaults(suiteName: "walkingpad-snapshot-\(UUID().uuidString)")
+      else { return nil }
       let history = HistoryStore(
-        client: { client }, calendar: SnapshotHistory.calendar, now: { SnapshotHistory.now })
+        client: { client }, defaults: defaults, calendar: SnapshotHistory.calendar,
+        now: { SnapshotHistory.now })
       history.range = scenario.range
       await history.reload()
       return history
@@ -244,7 +225,8 @@
         today = day.addingTimeInterval(12 * 3600)
       }
       let moment = today
-      let history = HistoryStore(client: { client }, calendar: calendar, now: { moment })
+      let history = HistoryStore(
+        client: { client }, defaults: .standard, calendar: calendar, now: { moment })
       await history.reload()
       print(
         "live history: \(history.load) sessions=\(history.sessions.count)"

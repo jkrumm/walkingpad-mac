@@ -106,6 +106,8 @@ private struct StepperButtons: View {
       }
       .disabled(!store.canChangeSpeed || store.displayedSpeed <= SpeedRange.minimum)
       .help("Slower by \(PadFormat.speed(SpeedRange.step)) km/h")
+      .accessibilityLabel("Slower")
+      .accessibilityIdentifier("belt.slower")
       Button {
         Task { await store.changeSpeed(by: 1) }
       } label: {
@@ -113,6 +115,8 @@ private struct StepperButtons: View {
       }
       .disabled(!store.canChangeSpeed || store.displayedSpeed >= SpeedRange.maximum)
       .help("Faster by \(PadFormat.speed(SpeedRange.step)) km/h")
+      .accessibilityLabel("Faster")
+      .accessibilityIdentifier("belt.faster")
     }
     .buttonStyle(.bordered)
     .buttonBorderShape(.circle)
@@ -137,11 +141,20 @@ private struct PresetRow: View {
           }
         }
         .frame(maxWidth: .infinity)
+        .accessibilityLabel(label(speed))
+        // The identifier names the speed the same way in every locale.
+        .accessibilityIdentifier("belt.preset.\(String(format: "%.1f", speed))")
       }
     }
     .buttonStyle(.bordered)
     .controlSize(.small)
     .disabled(!(store.canChangeSpeed || store.canStart))
+  }
+
+  /// What a press does now.
+  private func label(_ speed: Double) -> String {
+    let verb = store.phase == .active ? "Set speed to" : "Start at"
+    return "\(verb) \(PadFormat.speed(speed)) km/h"
   }
 }
 
@@ -168,6 +181,7 @@ private struct ControlPanel: View {
       .buttonStyle(.borderedProminent)
       .tint(Theme.Status.bad)
       .keyboardShortcut(.space, modifiers: [])
+      .accessibilityIdentifier("belt.stop")
     } else if store.phase == .stopping {
       progress("Stopping")
     } else {
@@ -180,6 +194,7 @@ private struct ControlPanel: View {
       .buttonStyle(.borderedProminent)
       .disabled(!store.canStart)
       .keyboardShortcut(.space, modifiers: [])
+      .accessibilityIdentifier("belt.start")
     }
   }
 
@@ -194,6 +209,7 @@ private struct ControlPanel: View {
     }
     .buttonStyle(.bordered)
     .disabled(true)
+    .accessibilityIdentifier("belt.stopping")
   }
 }
 
@@ -207,6 +223,7 @@ private struct CommandError: View {
         .font(.caption)
         .foregroundStyle(Theme.Status.bad)
         .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("belt.error")
     }
   }
 }
@@ -261,6 +278,7 @@ private struct PhaseNotice: View {
       case .hostUnreachable, .padDisconnected:
         Button("Try Again") { Task { await store.refresh() } }
           .buttonStyle(.bordered)
+          .accessibilityIdentifier("belt.retry")
       default:
         ProgressView().controlSize(.small)
       }
@@ -277,6 +295,7 @@ private struct PopoverFooter: View {
       Spacer()
       Button("Quit") { NSApplication.shared.terminate(nil) }
         .keyboardShortcut("q")
+        .accessibilityIdentifier("settings.quit")
     }
     .buttonStyle(.bordered)
     .controlSize(.regular)
@@ -297,5 +316,6 @@ struct SettingsButton: View {
     } label: {
       Label(label, systemImage: systemImage)
     }
+    .accessibilityIdentifier("settings.open")
   }
 }

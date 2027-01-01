@@ -36,7 +36,7 @@ for agents.
 | Tier | Runs | Who |
 |-|-|-|
 | `make check-fast` | gofmt, vet, golangci-lint, `go test -race`, `swift format lint`, SwiftLint, `swift test` of PadKit; no xcodebuild | a lead, before every push |
-| `make check` | check-fast plus `make check-apple` (xcodegen, xcodebuild of the app in the Apple slot) | CI (`.github/workflows/ci.yml`, hosted macOS) on every push and PR whose files it reads |
+| `make check` | check-fast plus `make check-apple` (xcodegen, xcodebuild of the app and the view tests in the Apple slot) | CI (`.github/workflows/ci.yml`, hosted macOS) on every push and PR whose files it reads |
 
 Every xcodebuild in the Makefile runs through `$(XCB)`: `nice -n 10`, `-jobs 2` and the matching
 `IDEBuildOperationMaxNumberOfConcurrentCompileTasks` (`SWIFT_JOBS`, off in CI). Uncapped it spawned a compile per core and
@@ -112,6 +112,7 @@ contracts/fixtures/                      # golden API responses, written by inte
 apple/project.yml                        # XcodeGen spec of the Swift menu bar app (the .xcodeproj is generated)
 apple/WalkingPad/                        # the app target: menu bar item, popover, Settings and History windows, hotkeys
 apple/WalkingPad/Snapshots/              # the offscreen snapshot harness (SNAPSHOT_HARNESS builds only)
+apple/WalkingPadViewTests/               # the views in offscreen windows: names, identifiers, History's place
 apple/Packages/PadKit/                   # API models, HTTP client, PadStore (polling, state, commands), HistoryStore; no UI code
 ```
 

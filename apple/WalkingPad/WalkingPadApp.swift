@@ -50,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     settings = SettingsModel(
       store: store, preferences: preferences, tokens: KeychainTokenStore(),
       loginItem: SMAppServiceLoginItem())
-    history = HistoryStore(client: { [store] in store.client })
+    history = HistoryStore(client: { [store] in store.client }, defaults: .standard)
     super.init()
     // Both before launch ends: an intent that starts the app runs against the saved host.
     settings.connectSaved()

@@ -21,6 +21,8 @@ struct SessionDetailView: View {
       HStack {
         Button(action: back) { Label("History", systemImage: "chevron.left") }
           .buttonStyle(.borderless)
+          .keyboardShortcut("[", modifiers: .command)
+          .accessibilityIdentifier("history.back")
         Spacer()
       }
       .padding(.horizontal, 20)
@@ -38,10 +40,17 @@ struct SessionDetailView: View {
               durationS: session.durationS, distanceM: session.distanceM, steps: session.steps,
               kcal: session.kcal))
           DetailFacts(session: session)
-          SpeedChart(samples: samples)
+          SpeedChart(samples: samples) { Task { await load() } }
         }
         .padding(20)
       }
+    }
+    // A button takes one shortcut, so Escape has one of its own, out of sight.
+    .background {
+      Button("Back", action: back)
+        .keyboardShortcut(.cancelAction)
+        .opacity(0)
+        .accessibilityHidden(true)
     }
     .task { await load() }
   }
@@ -53,6 +62,7 @@ struct SessionDetailView: View {
   }
 
   private func load() async {
+    samples = .loading
     do {
       samples = .loaded(try await history.detail(uuid: session.uuid).samples)
     } catch {
@@ -63,6 +73,7 @@ struct SessionDetailView: View {
 
   private struct SpeedChart: View {
     let samples: Samples
+    let retry: () -> Void
 
     var body: some View {
       VStack(alignment: .leading, spacing: 8) {
@@ -71,10 +82,15 @@ struct SessionDetailView: View {
         case .loading:
           ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 140)
         case .failed(let reason):
-          Label(reason, systemImage: "exclamationmark.triangle.fill")
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, minHeight: 140)
+          VStack(spacing: 10) {
+            Label(reason, systemImage: "exclamationmark.triangle.fill")
+              .font(.callout)
+              .foregroundStyle(.secondary)
+            Button("Try Again", action: retry)
+              .buttonStyle(.bordered)
+              .accessibilityIdentifier("history.detail.retry")
+          }
+          .frame(maxWidth: .infinity, minHeight: 140)
         case .loaded(let all):
           chart(SampleSeries.downsample(all, maxPoints: 300))
         }

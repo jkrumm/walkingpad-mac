@@ -9,18 +9,30 @@ import SwiftUI
 struct HistoryView: View {
   static let windowID = "history"
 
-  let model: HistoryStore
-  @State private var selected: Session?
+  @Bindable var model: HistoryStore
+  /// The uuid of the walk row that has the keyboard focus.
+  @FocusState private var focused: String?
 
   var body: some View {
-    VStack(spacing: 0) {
-      if let session = selected {
-        SessionDetailView(history: model, session: session) { selected = nil }
-      } else {
+    ZStack(alignment: .top) {
+      // The list stays alive under the detail, so it keeps its place.
+      VStack(spacing: 0) {
         HistoryHeader(model: model)
         Divider()
-        HistoryContent(model: model) { selected = $0 }
+        HistoryContent(model: model, focused: $focused) { model.selected = $0 }
       }
+      .opacity(model.selected == nil ? 1 : 0)
+      .disabled(model.selected != nil)
+      .accessibilityHidden(model.selected != nil)
+      if let session = model.selected {
+        SessionDetailView(history: model, session: session) { model.selected = nil }
+          .id(session.uuid)
+      }
+    }
+    // The row can only take the focus back once the list is enabled again.
+    .onChange(of: model.selected?.uuid) { old, new in
+      guard new == nil, let old else { return }
+      Task { focused = old }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .frame(minWidth: 520, idealWidth: 560, minHeight: 520, idealHeight: 700)
@@ -42,6 +54,7 @@ private struct HistoryHeader: View {
         Image(systemName: "arrow.clockwise").accessibilityLabel("Reload")
       }
       .buttonStyle(.borderless)
+      .accessibilityIdentifier("history.reload")
       .help("Reload")
       .disabled(model.load == .loading)
     }
@@ -52,7 +65,18 @@ private struct HistoryHeader: View {
 
 private struct HistoryContent: View {
   let model: HistoryStore
+  let focused: FocusState<String?>.Binding
   let open: (Session) -> Void
+  @State private var position: ScrollPosition
+
+  init(
+    model: HistoryStore, focused: FocusState<String?>.Binding, open: @escaping (Session) -> Void
+  ) {
+    self.model = model
+    self.focused = focused
+    self.open = open
+    _position = State(initialValue: ScrollPosition(y: model.listOffset))
+  }
 
   var body: some View {
     content.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -72,9 +96,15 @@ private struct HistoryContent: View {
         VStack(alignment: .leading, spacing: 22) {
           PeriodCards(model: model)
           DistanceChart(model: model)
-          SessionList(model: model, open: open)
+          SessionList(model: model, focused: focused, open: open)
         }
         .padding(20)
+      }
+      .scrollPosition($position)
+      .onScrollGeometryChange(for: Double.self) {
+        $0.contentOffset.y + $0.contentInsets.top
+      } action: { _, offset in
+        model.listOffset = offset
       }
     }
   }
@@ -93,6 +123,7 @@ private struct HistoryFailure: View {
       HStack {
         Button("Try Again") { Task { await model.reload() } }
           .buttonStyle(.borderedProminent)
+          .accessibilityIdentifier("history.retry")
         SettingsButton(label: "Open Settings", systemImage: "gearshape")
           .buttonStyle(.bordered)
       }
@@ -156,10 +187,13 @@ private struct DistanceChart: View {
         Text("Distance per day").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
         Spacer()
         Picker("Range", selection: $model.range) {
-          ForEach(HistoryRange.allCases) { Text($0.title).tag($0) }
+          ForEach(HistoryRange.allCases) {
+            Text($0.title).tag($0).accessibilityIdentifier("history.range.\($0.days)")
+          }
         }
         .pickerStyle(.segmented)
         .labelsHidden()
+        .accessibilityIdentifier("history.range")
         .frame(width: 170)
       }
       Chart(model.bars(model.range)) { bar in
@@ -199,19 +233,21 @@ private struct DistanceChart: View {
 
 private struct SessionList: View {
   let model: HistoryStore
+  let focused: FocusState<String?>.Binding
   let open: (Session) -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       Text("Walks").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
       ForEach(model.groupedSessions) { day in
-        DaySection(day: day, daysAgo: model.daysAgo(day.day), open: open)
+        DaySection(day: day, daysAgo: model.daysAgo(day.day), focused: focused, open: open)
       }
       if model.canLoadMore {
         HStack {
           Button("Load older walks") { Task { await model.loadMore() } }
             .buttonStyle(.bordered)
             .disabled(model.isLoadingMore)
+            .accessibilityIdentifier("history.more")
           if model.isLoadingMore { ProgressView().controlSize(.small) }
           if let error = model.moreError {
             Text(error).font(.caption).foregroundStyle(Theme.Status.bad)
@@ -225,6 +261,7 @@ private struct SessionList: View {
 private struct DaySection: View {
   let day: SessionDay
   let daysAgo: Int
+  let focused: FocusState<String?>.Binding
   let open: (Session) -> Void
 
   var body: some View {
@@ -241,6 +278,14 @@ private struct DaySection: View {
       }
       ForEach(day.sessions, id: \.uuid) { session in
         SessionRow(session: session) { open(session) }
+          // Focusable also with the system's keyboard navigation off, where a button is not.
+          .focusable()
+          .focused(focused, equals: session.uuid)
+          .onKeyPress(keys: [.return, .space]) { _ in
+            open(session)
+            return .handled
+          }
+          .accessibilityIdentifier("history.walk.\(session.uuid)")
       }
     }
   }
@@ -294,5 +339,6 @@ struct HistoryButton: View {
     } label: {
       Label("History", systemImage: "chart.bar.xaxis")
     }
+    .accessibilityIdentifier("history.open")
   }
 }

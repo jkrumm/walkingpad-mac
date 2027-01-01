@@ -26,6 +26,7 @@ struct SettingsView: View {
               in: SpeedRange.minimum...SpeedRange.maximum, step: SpeedRange.step
             )
             .labelsHidden()
+            .accessibilityIdentifier("settings.startSpeed")
           }
         }
         if let note = model.startSpeedNote {
@@ -59,11 +60,13 @@ struct SettingsView: View {
           isOn: Binding(
             get: { model.loginItem.isOn }, set: { model.setLaunchAtLogin($0) })
         )
+        .accessibilityIdentifier("settings.loginItem")
         if let note = model.loginItem.note {
           Text(note).font(.caption).foregroundStyle(.secondary)
         }
         if model.loginItem == .requiresApproval {
           Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+            .accessibilityIdentifier("settings.loginItems.open")
         }
         if let error = model.loginItemError {
           Text(error).font(.caption).foregroundStyle(Theme.Status.bad)
@@ -97,6 +100,7 @@ private struct MenuBarToggle: View {
         get: { model.menuBarValues.contains(value) },
         set: { model.setMenuBar(value, shown: $0) })
     )
+    .accessibilityIdentifier("settings.menuBar.\(title.lowercased())")
   }
 }
 
@@ -115,6 +119,7 @@ private struct HotkeySection: View {
     Section {
       ForEach(Self.rows, id: \.name) { row in
         KeyboardShortcuts.Recorder(row.title, name: row.name)
+          .accessibilityIdentifier("settings.hotkey.\(row.name.rawValue)")
         if blocked.contains(row.name.rawValue),
           let shortcut = KeyboardShortcuts.getShortcut(for: row.name)
         {
@@ -129,6 +134,7 @@ private struct HotkeySection: View {
         Spacer()
         Button("Reset to defaults") { KeyboardShortcuts.reset(KeyboardShortcuts.Name.all) }
           .disabled(isDefault)
+          .accessibilityIdentifier("settings.hotkeys.reset")
       }
     } header: {
       Text("Hotkeys")
@@ -158,7 +164,9 @@ private struct HostSection: View {
       TextField("URL", text: $model.hostURL, prompt: Text(verbatim: "http://127.0.0.1:7706"))
         .textContentType(.URL)
         .autocorrectionDisabled()
+        .accessibilityIdentifier("settings.host.url")
       SecureField("Token", text: Bindable(model.access).token, prompt: Text("None"))
+        .accessibilityIdentifier("settings.host.token")
       HStack {
         let content = MenuBarContent(phase: model.store.phase, status: nil, speed: 0)
         Label(model.store.phase.title, systemImage: content.symbol)
@@ -167,6 +175,7 @@ private struct HostSection: View {
         Button("Connect") { model.connect() }
           .disabled(!model.hasChanges && model.access.readError == nil)
           .keyboardShortcut(.defaultAction)
+          .accessibilityIdentifier("settings.host.connect")
       }
       if let error = model.connectError ?? model.access.readError {
         Text(error).font(.caption).foregroundStyle(Theme.Status.bad)

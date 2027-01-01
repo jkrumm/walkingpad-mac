@@ -16,7 +16,7 @@ HTTP_PORT     := 7706
 DATA_DIR      := $(HOME)/Library/Application Support/$(APP_NAME)
 
 # Swift client (apple/): sources the format and lint tiers read, pinned tools, the Xcode slot.
-SWIFT_FILES   := apple/WalkingPad apple/Packages/PadKit/Sources apple/Packages/PadKit/Tests apple/Packages/PadKit/Package.swift
+SWIFT_FILES   := apple/WalkingPad apple/WalkingPadViewTests apple/Packages/PadKit/Sources apple/Packages/PadKit/Tests apple/Packages/PadKit/Package.swift
 PADKIT        := apple/Packages/PadKit
 TOOLS         := scripts/tools.sh
 # The shared Apple tools (slot wrapper and Mac release) come from one pinned basalt-config.
@@ -99,6 +99,12 @@ check-apple: ## xcodegen + xcodebuild of apple/WalkingPad in the Apple slot (one
 	  $(if $(CI),$(SNAP_FLAGS)) build
 	@[ -d apple/.dd/Build/Products/Debug/$(APP_NAME).app/Contents/Resources/Metadata.appintents ] \
 	  || { echo "check-apple: the app holds no Metadata.appintents: Shortcuts and Siri would not see its actions" >&2; exit 1; }
+	$(MAKE) --no-print-directory test-views
+
+test-views: ## the popover, Settings and History in offscreen windows: every control has a name and an identifier, History keeps its place
+	cd apple && "$$(../$(TOOLS) xcodegen)" generate --quiet
+	$(APPLE_SLOT) $(XCB) -project apple/WalkingPad.xcodeproj -scheme WalkingPadViewTests -configuration Debug \
+	  -destination 'platform=macOS' -derivedDataPath apple/.dd CODE_SIGNING_ALLOWED=NO test
 
 lint-swift: ## swift format lint + SwiftLint (pinned by scripts/tools.sh) over apple/
 	swift format lint --strict -r $(SWIFT_FILES)
@@ -230,4 +236,4 @@ lint: ## run golangci-lint (pre-commit hook also runs this)
 clean: ## remove build artifacts
 	rm -rf $(BIN_DIR) coverage.out apple/.dd apple/.dd-snap apple/.dd-release apple/.snapshots apple/WalkingPad.xcodeproj $(PADKIT)/.build
 
-.PHONY: help check check-fast check-apple app-release app-release-resume verify-app install-macbook lint-swift test-swift snapshots test-live contracts up deploy version rollback test verify logs scan fmt lint clean
+.PHONY: help check check-fast check-apple test-views app-release app-release-resume verify-app install-macbook lint-swift test-swift snapshots test-live contracts up deploy version rollback test verify logs scan fmt lint clean

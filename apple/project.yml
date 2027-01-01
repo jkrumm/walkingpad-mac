@@ -18,7 +18,7 @@ packages:
   # Colors and radii (Theme). BasaltCore only: the theme without the chart page.
   basalt-swift:
     url: https://github.com/jkrumm/basalt-swift
-    revision: a09ce6f9b8d165f6e72ba80903b61cec255d631c
+    revision: c9974de17fab6339d5c1bfeb36ab64b3cf03bfa8
   # Self-update from the host's /app/ feed (docs/app-install.md). scripts/tools.sh pins the same
   # version for the release tools.
   Sparkle:
@@ -60,6 +60,7 @@ targets:
         SUEnableAutomaticChecks: true
         SUAutomaticallyUpdate: true
         SUScheduledCheckInterval: 3600
+    scheme: {}
     settings:
       base:
         PRODUCT_NAME: WalkingPad
@@ -73,3 +74,27 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # The app's accent while macOS is set to Multicolor; a color picked in System Settings wins.
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  # The views in a real window far off screen: the app's sources with the snapshot harness and its
+  # stub host, without the two entry points, so no app has to run.
+  WalkingPadViewTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: WalkingPad
+        excludes: [WalkingPadApp.swift, Snapshots/SnapshotEntry.swift]
+      - WalkingPadViewTests
+    dependencies:
+      - package: PadKit
+      - package: basalt-swift
+        product: BasaltCore
+      - package: basalt-swift
+        product: BasaltUITesting
+      - package: KeyboardShortcuts
+      - package: Sparkle
+    scheme:
+      testTargets: [WalkingPadViewTests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.jkrumm.walkingpad.client.viewtests
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) SNAPSHOT_HARNESS

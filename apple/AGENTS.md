@@ -20,13 +20,19 @@ Loaded when a file under `apple/` is read. Paths are from the repo root. Parent:
   whose Bluetooth grant is tied to that id.
 - History (`HistoryStore` in PadKit, `HistoryView`) only issues GETs. A day is the host's local calendar day and a
   walk counts on the day it started (`GET /summary/days`, `docs/protocol.md` section 8).
+- Every control has a VoiceOver name and an identifier starting `belt.`, `history.` or `settings.`, so an agent can drive
+  it. `apple/WalkingPadViewTests` (`make test-views`, part of `check-apple`) checks that in every snapshot scenario, and
+  History's keyboard and place. It has no host app: it compiles the app's sources without `WalkingPadApp.swift` and
+  `Snapshots/SnapshotEntry.swift`, so a type a view needs stays out of those two.
+- History keeps its place until the app quits: `HistoryStore` holds the open walk and the list's offset, the list stays
+  alive under the detail, and a reload asks for as many walks as are loaded. Only the chart range outlives a restart.
 - `PadStore` (PadKit) is the one source of truth: it polls `GET /status` (`PollingPolicy`: 1 s while the
   belt moves or its state is unknown, a session is open or the popover shows, 10 s otherwise, never without a host or while
   the display is dark: one request when it lights up, and an opening popover clears the flag), maps every
   answer to one `PadPhase` and sends the commands. `status` and `phase` are written only when they differ apart from
   `observedAt`, so a time that moves with every answer goes in an unobserved property. A start or speed change whose last
   answer is older than 15 s reads `/status` first and sends nothing when that fails; Stop never waits for a read. Views and hotkeys only read it and call it; behaviour
-  goes into PadKit with a test, the app target has none. Speed changes only while `active`, and a queued
+  goes into PadKit with a test; the app target's views have `WalkingPadViewTests` (below). Speed changes only while `active`, and a queued
   speed goes out only after a fresh `/status` still reads active: the host answers `/speed` on a stopped
   belt with 409. `canStop` is true whenever the belt may
   move (starting or active, any command in flight, an unconfirmed stop, or moving when the pad or host dropped
